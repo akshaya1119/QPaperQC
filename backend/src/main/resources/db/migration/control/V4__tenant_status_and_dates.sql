@@ -1,0 +1,9 @@
+ALTER TABLE tenants
+    ADD COLUMN start_date DATE,
+    ADD COLUMN end_date DATE,
+    ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+        CHECK (status IN ('ACTIVE', 'INACTIVE', 'SUSPENDED'));
+
+UPDATE tenants SET status = CASE WHEN active THEN 'ACTIVE' ELSE 'INACTIVE' END;
+
+ALTER TABLE tenants DROP COLUMN active;

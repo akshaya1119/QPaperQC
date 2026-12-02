@@ -1,0 +1,49 @@
+/* The ⓘ beside a screen or Masters-tab title — same look as the rule ⓘ on Error Processing. */
+.help-button {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin-left: 8px;
+  vertical-align: middle;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  font: italic 600 12px/18px Georgia, 'Times New Roman', serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.help-button:hover,
+.help-button:focus-visible {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.help-content {
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.help-content p,
+.help-content ol,
+.help-content ul {
+  margin: 0;
+}
+
+.help-content ol,
+.help-content ul {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.help-content h3 {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}

@@ -1,0 +1,246 @@
+.console-login {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.console-login__rail {
+  position: relative;
+  flex: 1 1 46%;
+  min-width: 320px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 56px 48px;
+  background: #0b0d10;
+  color: rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+}
+
+.console-login__rail-eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.console-login__logo {
+  display: block;
+  width: 200px;
+  height: auto;
+  margin: 8px 0 10px;
+  border-radius: 6px;
+  box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.7);
+}
+
+.console-login__rail-copy {
+  margin: 0;
+  max-width: 320px;
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.console-login__schematic {
+  width: 100%;
+  max-width: 300px;
+  margin-top: 12px;
+}
+
+.console-login__lines path {
+  fill: none;
+  stroke: #1f2937;
+  stroke-width: 1.5;
+}
+
+.console-login__lines path:nth-child(2) {
+  stroke-dasharray: 4 5;
+  stroke: #38bdf8;
+  opacity: 0.7;
+  animation: console-login-flow 2.4s linear infinite;
+}
+
+@keyframes console-login-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-login__lines path:nth-child(2) {
+    animation: none;
+  }
+}
+
+.console-login__node {
+  fill: #111827;
+  stroke: #38bdf8;
+  stroke-width: 1.5;
+}
+
+.console-login__node--control {
+  fill: #38bdf8;
+  stroke: none;
+}
+
+.console-login__label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  fill: rgba(255, 255, 255, 0.55);
+}
+
+.console-login__label--control {
+  fill: #0b0d10;
+  font-weight: 700;
+}
+
+.console-login__panel {
+  flex: 1 1 54%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  background: var(--bg);
+}
+
+.console-login__form-wrap {
+  width: 100%;
+  max-width: 340px;
+}
+
+.console-login__eyebrow {
+  display: block;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.console-login__heading {
+  margin: 8px 0 28px;
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.6rem;
+  color: var(--fg);
+}
+
+.console-login__form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.console-login__field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-size: 0.78rem;
+  color: var(--fg);
+  opacity: 0.75;
+}
+
+.console-login__field input {
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-size: 0.95rem;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  width: 100%;
+  transition: border-color 0.15s ease;
+}
+
+.console-login__field input:focus {
+  outline: none;
+  border-color: #38bdf8;
+  border-left-color: #38bdf8;
+}
+
+.console-login__field input:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.console-login__password {
+  display: flex;
+  gap: 8px;
+}
+
+.console-login__password input {
+  flex: 1;
+}
+
+.console-login__toggle-password {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  opacity: 0.75;
+  cursor: pointer;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0 12px;
+}
+
+.console-login__toggle-password:hover {
+  opacity: 1;
+}
+
+.console-login__error {
+  margin: -6px 0 0;
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-size: 0.82rem;
+  color: #d9534f;
+}
+
+.console-login__submit {
+  margin-top: 6px;
+  padding: 12px;
+  border: none;
+  border-radius: 4px;
+  background: #38bdf8;
+  color: #0b0d10;
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.console-login__submit:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.console-login button:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .console-login {
+    flex-direction: column;
+  }
+
+  .console-login__rail {
+    padding: 40px 32px;
+  }
+
+  .console-login__schematic {
+    display: none;
+  }
+
+  .console-login__panel {
+    padding: 40px 24px;
+  }
+}

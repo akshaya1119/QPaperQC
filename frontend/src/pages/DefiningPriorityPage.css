@@ -1,0 +1,56 @@
+.defining-priority-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.defining-priority-page__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.defining-priority-page__hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  max-width: 640px;
+}
+
+.defining-priority-page__results {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.defining-priority-page__table th,
+.defining-priority-page__table td {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.defining-priority-page__priority-input {
+  width: 64px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--font-mono);
+  padding: 5px 8px;
+}
+
+.defining-priority-page__row-error {
+  font-size: 11px;
+  color: var(--danger);
+  margin-top: 4px;
+  white-space: normal;
+  max-width: 140px;
+}

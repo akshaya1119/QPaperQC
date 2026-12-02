@@ -1,0 +1,220 @@
+.digital-typing-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.digital-typing-page__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.digital-typing-page__hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  max-width: 640px;
+}
+
+.digital-typing-page__list {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.digital-typing-page__table th,
+.digital-typing-page__table td {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+/* ---------- Active job result card (adapted from the old single-step Process Manuscript page) ---------- */
+
+.digital-typing-page__result {
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.digital-typing-page__result--wide {
+  max-width: 100%;
+}
+
+.digital-typing-page__result h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.digital-typing-page__result-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.digital-typing-page__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.digital-typing-page__progress-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.digital-typing-page__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+.digital-typing-page__progress-bar--indeterminate .digital-typing-page__progress-fill {
+  position: absolute;
+  width: 40%;
+  animation: digital-typing-page__progress-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes digital-typing-page__progress-sweep {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+.digital-typing-page__progress-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.digital-typing-page__transaction-id {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent-tint-text);
+  background: var(--accent-tint-bg);
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
+}
+
+.digital-typing-page__summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.digital-typing-page__summary dt {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.digital-typing-page__summary dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.digital-typing-page__questions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.digital-typing-page__questions h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.digital-typing-page__table-scroll {
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.digital-typing-page__table-scroll .group-table th,
+.digital-typing-page__table-scroll .group-table td {
+  white-space: normal;
+  min-width: 140px;
+}
+
+.digital-typing-page__table-scroll .group-table th:nth-child(3),
+.digital-typing-page__table-scroll .group-table td:nth-child(3) {
+  min-width: 260px;
+}
+
+.digital-typing-page__table-scroll .group-table thead tr:first-child th {
+  text-align: center;
+  font-size: 11px;
+  color: var(--accent-tint-text);
+  background: var(--accent-tint-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.digital-typing-page__table-scroll .group-table thead tr:first-child th:first-child {
+  border-right: 2px solid var(--border);
+}
+
+/* Post-extraction consistency findings (numbering gaps, broken translation pairs). */
+.digital-typing-page__review-notes {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--bg-alt);
+  font-size: 0.9rem;
+}
+
+.digital-typing-page__review-notes ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.digital-typing-page__preview-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.digital-typing-page__failed-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--danger);
+}
+
+.digital-typing-page__table td.digital-typing-page__reason {
+  white-space: normal;
+  min-width: 240px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}

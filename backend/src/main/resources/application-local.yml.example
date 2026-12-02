@@ -1,0 +1,24 @@
+# Copy this file to application-local.yml (git-ignored) and fill in real values
+# for local development. Activate with: ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+
+app:
+  datasource:
+    control:
+      jdbc-url: jdbc:postgresql://<control-db-host>:5432/<control-db-name>
+      username: <control-db-user>
+      password: <control-db-password>
+  encryption:
+    key: <base64-encoded-256-bit-key, e.g. `openssl rand -base64 32`>
+
+jwt:
+  secret: <a-long-random-dev-only-secret>
+
+gemini:
+  api-key: <your-gemini-api-key>
+
+aws:
+  ses:
+    access-key-id: <iam-user-access-key-id, needs ses:SendEmail permission>
+    secret-access-key: <iam-user-secret-access-key>
+    region: <aws-region, e.g. us-east-1>
+    from-address: <verified-ses-sender-email>

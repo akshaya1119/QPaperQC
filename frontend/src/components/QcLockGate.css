@@ -1,0 +1,56 @@
+.qc-lock-gate {
+  max-width: 640px;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border-color, #d0d5dd);
+  border-left: 4px solid var(--accent2);
+  border-radius: 8px;
+}
+
+.qc-lock-gate h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.qc-lock-gate p {
+  margin: 0 0 0.75rem;
+  line-height: 1.5;
+}
+
+.qc-lock-gate__hint {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.qc-lock-gate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.qc-lock-gate__btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border: 1px solid var(--border-color, #d0d5dd);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.qc-lock-gate__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.qc-lock-gate__checking {
+  margin: 2rem;
+  color: var(--text-muted);
+}

@@ -1,0 +1,8 @@
+CREATE TABLE session_masters (
+    session_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    session_name VARCHAR(200) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

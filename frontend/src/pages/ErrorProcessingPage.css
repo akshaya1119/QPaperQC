@@ -1,0 +1,379 @@
+.error-processing-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.error-processing-page__toolbar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.error-processing-page__search {
+  flex: 1;
+  max-width: 28rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color, #d0d5dd);
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+
+.error-processing-page__header {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.error-processing-page__meta {
+  margin: 0.15rem 0 0;
+  opacity: 0.7;
+  font-size: 0.9rem;
+}
+
+.error-processing-page__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .error-processing-page__body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.error-processing-page__rules,
+.error-processing-page__results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.error-processing-page__actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.error-processing-page__rule-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.error-processing-page__pill {
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.error-processing-page__pill--pass {
+  background: rgba(34, 160, 90, 0.15);
+  color: #1a7a44;
+}
+
+.error-processing-page__pill--fail {
+  background: rgba(214, 69, 69, 0.15);
+  color: #b3261e;
+}
+
+.error-processing-page__pill--pending {
+  background: rgba(150, 150, 150, 0.18);
+  color: #666;
+}
+
+.error-processing-page__paper-config {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border-color, #d0d5dd);
+}
+
+.error-processing-page__paper-config-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--accent, #3f6fd8);
+  border-radius: 8px;
+  background: var(--accent-tint-bg, rgba(63, 111, 216, 0.06));
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.error-processing-page__paper-config-code {
+  font-weight: 400;
+  font-size: 0.95rem;
+  color: var(--text, #1a1a1a);
+}
+
+.error-processing-page__paper-config-detail {
+  font-size: 0.8rem;
+  color: var(--text-muted, #666);
+}
+
+.error-processing-page__paper-config-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.4rem 1rem;
+  margin: 0.3rem 0 0;
+  width: 100%;
+}
+
+.error-processing-page__paper-config-fields dt {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted, #666);
+  opacity: 0.75;
+}
+
+.error-processing-page__paper-config-fields dd {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text, #1a1a1a);
+}
+
+.error-processing-page__rules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem 0.6rem;
+}
+
+@media (max-width: 1200px) {
+  .error-processing-page__rules-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .error-processing-page__rules-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.error-processing-page__rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  cursor: pointer;
+}
+
+.error-processing-page__rule-card--selected {
+  border-color: var(--accent, #3f6fd8);
+  background: var(--accent-tint-bg, rgba(63, 111, 216, 0.06));
+}
+
+.error-processing-page__rule-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.error-processing-page__rule-card-name {
+  font-weight: 400;
+  font-size: 0.9rem;
+  color: var(--text, #1a1a1a);
+}
+
+.error-processing-page__parameter-input {
+  width: 6rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border-color, #d0d5dd);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.error-processing-page__visual-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.error-processing-page__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-color, #d0d5dd);
+  border-radius: 8px;
+  background: rgba(90, 120, 220, 0.05);
+}
+
+.error-processing-page__progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(150, 150, 150, 0.2);
+  overflow: hidden;
+}
+
+.error-processing-page__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #4a6ee0;
+  transition: width 0.4s ease;
+}
+
+.error-processing-page__progress-fill--failed {
+  background: #b3261e;
+}
+
+.error-processing-page__progress-summary {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.error-processing-page__progress-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #b3261e;
+}
+
+.error-processing-page__progress-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.error-processing-page__progress-rule {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  opacity: 0.55;
+}
+
+.error-processing-page__progress-rule--done,
+.error-processing-page__progress-rule--current {
+  opacity: 1;
+}
+
+.error-processing-page__progress-rule-status {
+  width: 1.1rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.error-processing-page__progress-rule--done .error-processing-page__progress-rule-status {
+  color: #1a7a44;
+}
+
+.error-processing-page__progress-rule--current .error-processing-page__progress-rule-status {
+  color: #4a6ee0;
+}
+
+.error-processing-page__progress-rule-name {
+  font-weight: 500;
+}
+
+.error-processing-page__progress-rule-result {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+
+.error-processing-page__progress-rule-phase {
+  font-size: 0.78rem;
+  opacity: 0.7;
+  font-style: italic;
+}
+
+/* Paper Config picker modal — CSS co-located with the page that renders it, same convention
+   ManuscriptLogPage.css uses for ManuscriptLogDetailModal. */
+.modal.paper-config-picker-modal {
+  max-width: min(900px, 95vw);
+}
+
+.paper-config-picker-modal__filters {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.paper-config-picker-modal__filters .login-form__field {
+  max-width: 12rem;
+}
+
+.paper-config-picker-modal__table-scroll {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.paper-config-picker-modal__row--selected {
+  background: var(--accent-tint-bg, rgba(63, 111, 216, 0.08));
+}
+
+/* Leaves a little breathing room above the progress box when it is scrolled into view. */
+.error-processing-page__progress-anchor {
+  scroll-margin-top: 16px;
+}
+
+/* A rule that doesn't apply to this manuscript (e.g. Relevant Questions when the subject is "Multiple"). */
+.error-processing-page__rule-card--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--bg-alt);
+}
+
+/* Rule name + ⓘ button on one line; the ⓘ opens "How this rule works". */
+.error-processing-page__rule-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.error-processing-page__rule-info {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  font: italic 600 11px/16px Georgia, 'Times New Roman', serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.error-processing-page__rule-info:hover,
+.error-processing-page__rule-info:focus-visible {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+/* The ⓘ stays clickable on a greyed-out (not applicable) rule. */
+.error-processing-page__rule-card--disabled .error-processing-page__rule-info {
+  cursor: pointer;
+}
+
+.error-processing-page__rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.error-processing-page__rules-head h3 {
+  margin: 0;
+}

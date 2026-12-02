@@ -1,0 +1,92 @@
+.compress-pdf-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.compress-pdf-page__intro {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.compress-pdf-page__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.compress-pdf-page__file {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.compress-pdf-page__note {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.compress-pdf-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.compress-pdf-page__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  margin: 0;
+}
+
+.compress-pdf-page__sizes dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.compress-pdf-page__sizes dd {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.compress-pdf-page__saved {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.compress-pdf-page__status {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.compress-pdf-page__status--ok {
+  background: var(--accent-tint-bg);
+  color: var(--accent-tint-text);
+}
+
+.compress-pdf-page__status--warn,
+.compress-pdf-page__status--neutral {
+  background: var(--bg-alt);
+  border-left: 3px solid var(--danger);
+}
+
+.compress-pdf-page__status--neutral {
+  border-left-color: var(--border);
+}
+
+.compress-pdf-page__download {
+  align-self: flex-start;
+  text-decoration: none;
+  text-align: center;
+}

@@ -1,0 +1,178 @@
+/* Live preview of the IDML export. Sizes are in points, like the exported file. */
+@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,700;1,400&family=Noto+Serif+Devanagari:wght@400;700&display=swap');
+
+.idml-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.idml-preview__summary {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.idml-preview__pages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18pt;
+}
+
+.idml-preview__label {
+  font-size: 10pt;
+  margin-bottom: 4pt;
+  color: var(--text-muted, #555);
+}
+
+.idml-preview__label--bad {
+  color: var(--danger, #b42318);
+  font-weight: 600;
+}
+
+/* The page: always white paper with black text, whatever the screen theme. */
+.idml-page {
+  position: relative;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  outline: 1px solid #ddd;
+}
+
+.idml-page--bad {
+  outline: 2px solid var(--danger, #b42318);
+}
+
+/* The text area inside the margins; content running past it stays visible (that is what we warn about). */
+.idml-page__text {
+  position: absolute;
+  overflow: visible;
+  box-shadow: inset 0 -1px 0 rgba(180, 35, 24, 0.5);
+}
+
+.idml-en {
+  font-family: 'Minion Pro', 'Crimson Pro', 'Times New Roman', serif;
+}
+
+.idml-hi {
+  font-family: 'Adobe Devanagari', 'Noto Serif Devanagari', 'Kokila', serif;
+}
+
+.idml-table {
+  position: absolute;
+  top: 0;
+  display: grid;
+}
+
+.idml-cell {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.idml-box {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+
+.idml-p {
+  margin: 0;
+}
+
+/* Hanging indents as in the file: the number / option letter, a tab, then the text. */
+.idml-stem {
+  padding-left: 24pt;
+  text-indent: -24pt;
+}
+
+.idml-option {
+  padding-left: 20pt;
+  text-indent: -20pt;
+}
+
+/* A label never breaks; one wider than the indent pushes the text along, as InDesign's tab does. */
+.idml-tab {
+  display: inline-block;
+  text-indent: 0;
+  white-space: nowrap;
+  padding-right: 0.15em;
+  box-sizing: border-box;
+}
+
+.idml-tab--stem {
+  min-width: 24pt;
+}
+
+.idml-tab--option {
+  min-width: 20pt;
+}
+
+.idml-heading {
+  font-weight: 700;
+  margin: 2pt 0;
+}
+
+.idml-p sup,
+.idml-p sub {
+  font-size: 58%;
+  line-height: 0;
+}
+
+.idml-image {
+  width: 120pt;
+  height: 40pt;
+  margin: 0 auto;
+  border: 1px dashed #999;
+  color: #999;
+  font: 8pt sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Settings on the left, the preview on the right (stacked on narrow screens). */
+.export-idml-split {
+  display: grid;
+  grid-template-columns: minmax(22rem, 1fr) minmax(0, 1.3fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.export-idml-split__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.export-idml-split__preview {
+  position: sticky;
+  top: 0.5rem;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+  background: var(--surface-2, #f4f4f4);
+}
+
+.export-idml-split__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 1100px) {
+  .export-idml-split {
+    grid-template-columns: 1fr;
+  }
+
+  .export-idml-split__preview {
+    position: static;
+    max-height: none;
+  }
+}

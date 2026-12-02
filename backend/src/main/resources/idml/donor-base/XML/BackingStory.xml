@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<idPkg:BackingStory xmlns:idPkg="http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging" DOMVersion="21.4">
+	<XmlStory Self="u99" AppliedTOCStyle="n" UserText="true" IsEndnoteStory="false" TrackChanges="false" StoryTitle="$ID/" AppliedNamedGrid="n">
+		<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/$ID/NormalParagraphStyle">
+			<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]">
+				<Content>﻿﻿</Content>
+				<XMLElement Self="di3" MarkupTag="XMLTag/Root">
+					<XMLElement Self="di3i5" MarkupTag="XMLTag/QPaperQCMeta">
+						<XMLAttribute Self="di3i5XMLAttributenmanuscriptId" Name="manuscriptId" Value="__MANUSCRIPT_ID__" />
+						<XMLAttribute Self="di3i5XMLAttributenmanuscriptName" Name="manuscriptName" Value="__MANUSCRIPT_NAME__" />
+						<XMLAttribute Self="di3i5XMLAttributengeneratedAt" Name="generatedAt" Value="__GENERATED_AT__" />
+						<XMLAttribute Self="di3i5XMLAttributensignature" Name="signature" Value="__SIGNATURE__" />
+					</XMLElement>
+				</XMLElement>
+				<Content>﻿﻿﻿</Content>
+			</CharacterStyleRange>
+		</ParagraphStyleRange>
+	</XmlStory>
+</idPkg:BackingStory>

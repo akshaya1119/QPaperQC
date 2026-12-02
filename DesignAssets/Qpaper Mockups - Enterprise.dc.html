@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root{--font-heading:'Public Sans',system-ui,sans-serif;--font-body:'Public Sans',system-ui,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace;--radius-sm:4px;--radius-md:6px;--radius-lg:8px;}
+body{margin:0;}
+*{box-sizing:border-box;}
+a{color:var(--accent);text-decoration:none;}
+a:hover{color:var(--accent-strong);}
+[data-theme="day"]{--bg:oklch(98% 0.004 195);--surface:oklch(100% 0 0);--surface-2:oklch(95.5% 0.006 195);--text:oklch(23% 0.014 255);--text-muted:oklch(48% 0.014 255);--border:oklch(88% 0.008 195);--accent:oklch(46% 0.09 195);--accent-strong:oklch(37% 0.09 195);--accent-tint-bg:oklch(93% 0.03 195);--accent-tint-text:oklch(30% 0.08 195);--accent2:oklch(55% 0.14 70);--accent2-tint-bg:oklch(93% 0.05 70);--accent2-tint-text:oklch(35% 0.12 70);--danger:oklch(48% 0.16 25);--danger-tint:oklch(93% 0.04 25);--shadow:0 1px 2px oklch(20% 0 0 / 0.06),0 2px 8px oklch(20% 0 0 / 0.05);}
+[data-theme="dusk"]{--bg:oklch(27% 0.013 255);--surface:oklch(32% 0.014 255);--surface-2:oklch(37% 0.014 255);--text:oklch(92% 0.006 195);--text-muted:oklch(62% 0.01 255);--border:oklch(40% 0.014 255);--accent:oklch(68% 0.09 195);--accent-strong:oklch(76% 0.08 195);--accent-tint-bg:oklch(35% 0.05 195);--accent-tint-text:oklch(84% 0.05 195);--accent2:oklch(68% 0.12 70);--accent2-tint-bg:oklch(37% 0.08 70);--accent2-tint-text:oklch(84% 0.06 70);--danger:oklch(66% 0.14 25);--danger-tint:oklch(37% 0.08 25);--shadow:0 3px 12px oklch(0% 0 0 / 0.35);}
+[data-theme="night"]{--bg:oklch(19% 0.012 255);--surface:oklch(24% 0.014 255);--surface-2:oklch(29% 0.014 255);--text:oklch(93% 0.006 195);--text-muted:oklch(65% 0.01 255);--border:oklch(33% 0.014 255);--accent:oklch(72% 0.09 195);--accent-strong:oklch(80% 0.08 195);--accent-tint-bg:oklch(30% 0.05 195);--accent-tint-text:oklch(85% 0.05 195);--accent2:oklch(72% 0.12 70);--accent2-tint-bg:oklch(32% 0.08 70);--accent2-tint-text:oklch(85% 0.06 70);--danger:oklch(70% 0.14 25);--danger-tint:oklch(32% 0.08 25);--shadow:0 4px 16px oklch(0% 0 0 / 0.5);}
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:#12151a;font-family:var(--font-body);">
+
+  <div style="position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:18px;padding:10px 20px;background:#12151a;border-bottom:1px solid rgba(255,255,255,.1);flex-wrap:wrap;">
+    <span style="font-weight:700;color:#eef1f4;font-size:14px;letter-spacing:.01em;">Qpaper mockups — Enterprise direction</span>
+    <span style="color:rgba(238,241,244,.4);font-size:11px;">Administrator · Desktop</span>
+    <div style="display:flex;gap:4px;margin-left:8px;flex-wrap:wrap;">
+      <sc-for list="{{ screens }}" as="s" hint-placeholder-count="5">
+        <button type="button" onClick="{{ s.go }}" style="{{ s.tabStyle }}">{{ s.label }}</button>
+      </sc-for>
+    </div>
+    <div role="group" aria-label="Theme" style="display:inline-flex;overflow:hidden;border:1px solid rgba(238,241,244,.25);border-radius:6px;margin-left:auto;">
+      <sc-for list="{{ modes }}" as="m" hint-placeholder-count="3">
+        <button type="button" onClick="{{ m.go }}" style="{{ m.tabStyle }}">{{ m.label }}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div data-theme="{{ mode }}" style="background:var(--bg);color:var(--text);min-height:calc(100vh - 45px);">
+
+    <sc-if value="{{ isLogin }}" hint-placeholder-val="{{ true }}">
+      <div style="min-height:calc(100vh - 45px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;gap:26px;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <img src="assets/qpaper-logo.jpg" alt="Qpaper" style="width:46px;height:46px;border-radius:6px;object-fit:cover;box-shadow:var(--shadow);">
+          <div>
+            <div style="font-family:var(--font-heading);font-weight:700;font-size:22px;line-height:1;">Qpaper</div>
+            <div style="font-size:12px;color:var(--text-muted);letter-spacing:.02em;">Manuscript Processing &amp; Smart Audit</div>
+          </div>
+        </div>
+
+        <div style="width:min(400px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:34px 32px;display:flex;flex-direction:column;gap:18px;">
+          <div>
+            <h2 style="font-size:20px;font-weight:700;margin:0 0 4px;">Welcome back</h2>
+            <p style="margin:0;font-size:13px;color:var(--text-muted);">Sign in to your account.</p>
+          </div>
+
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">
+            <span>Username</span>
+            <input type="text" value="admin.rao" readOnly="{{ true }}" style="height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:14px;">
+          </label>
+
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">
+            <span>Password</span>
+            <div style="display:flex;align-items:center;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);padding-right:6px;">
+              <input type="password" value="••••••••••" readOnly="{{ true }}" style="flex:1;height:40px;padding:0 14px;border:none;background:transparent;color:var(--text);font-size:14px;border-radius:6px;">
+              <button type="button" style="border:none;background:transparent;color:var(--accent);font-size:12px;font-weight:600;padding:6px 10px;cursor:pointer;">Show</button>
+            </div>
+          </label>
+
+          <button type="button" style="height:42px;border:none;border-radius:6px;background:var(--accent);color:var(--bg);font-family:var(--font-heading);font-weight:700;font-size:14px;cursor:pointer;">Sign in</button>
+          <a href="#" style="font-size:12px;text-align:center;">Forgot password?</a>
+        </div>
+
+        <p style="font-size:11px;color:var(--text-muted);max-width:360px;text-align:center;">All manuscript data is encrypted in transit and at rest. Sessions end automatically after 15 minutes of inactivity.</p>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isApp }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;min-height:calc(100vh - 45px);">
+
+        <aside style="flex-shrink:0;width:232px;display:flex;flex-direction:column;gap:6px;padding:18px 12px;background:var(--surface);border-right:1px solid var(--border);">
+          <div style="display:flex;align-items:center;gap:10px;padding:4px 8px 20px;">
+            <img src="assets/qpaper-logo.jpg" alt="Qpaper" style="width:28px;height:28px;border-radius:5px;object-fit:cover;">
+            <span style="font-family:var(--font-heading);font-weight:700;font-size:15px;">Qpaper</span>
+          </div>
+
+          <sc-for list="{{ navItems }}" as="n" hint-placeholder-count="4">
+            <button type="button" onClick="{{ n.go }}" style="{{ n.navStyle }}">
+              <span style="{{ n.iconWrap }}">{{ n.icon }}</span>
+              <span>{{ n.label }}</span>
+            </button>
+          </sc-for>
+
+          <div style="margin-top:auto;padding:12px 8px 4px;font-size:10.5px;font-family:var(--font-mono);color:var(--text-muted);border-top:1px solid var(--border);padding-top:14px;">
+            v4.2 · master set v18
+          </div>
+        </aside>
+
+        <div style="flex:1;display:flex;flex-direction:column;min-width:0;">
+          <header style="display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 32px;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+            <div>
+              <h1 style="margin:0;font-size:21px;font-weight:700;">{{ screenTitle }}</h1>
+              <p style="margin:4px 0 0;font-size:13px;color:var(--text-muted);">{{ screenSubtitle }}</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <span style="font-size:11px;font-family:var(--font-mono);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;padding:6px 10px;">Auto sign-out in 14:32</span>
+              <div role="group" aria-label="Theme" style="display:inline-flex;overflow:hidden;border:1px solid var(--border);border-radius:6px;">
+                <sc-for list="{{ modes }}" as="m2" hint-placeholder-count="3">
+                  <button type="button" onClick="{{ m2.go }}" style="{{ m2.headerTabStyle }}">{{ m2.label }}</button>
+                </sc-for>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;padding:5px 12px 5px 5px;border:1px solid var(--border);border-radius:6px;">
+                <span style="width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">SR</span>
+                <span style="display:flex;flex-direction:column;line-height:1.2;">
+                  <span style="font-size:13px;font-weight:600;">S. Rao</span>
+                  <span style="font-size:10px;font-family:var(--font-mono);color:var(--text-muted);letter-spacing:.02em;">ADMINISTRATOR</span>
+                </span>
+              </div>
+            </div>
+          </header>
+
+          <main style="flex:1;padding:28px 32px;overflow:auto;">
+
+            <sc-if value="{{ isDashboard }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;flex-direction:column;gap:22px;">
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;">
+                  <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+                    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;display:flex;flex-direction:column;gap:6px;">
+                      <span style="font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);font-weight:600;">{{ k.kicker }}</span>
+                      <span style="font-family:var(--font-heading);font-weight:700;font-size:27px;">{{ k.value }}</span>
+                      <span style="font-size:12px;color:var(--text-muted);">{{ k.note }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+
+                <div style="display:grid;grid-template-columns:2fr 1fr;gap:18px;">
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 22px;">
+                    <h3 style="margin:0 0 4px;font-size:15px;font-weight:700;">Recent activity</h3>
+                    <p style="margin:0 0 14px;font-size:12px;color:var(--text-muted);">Every action on the system is logged and searchable.</p>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                      <thead>
+                        <tr>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">User</th>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Action</th>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Detail</th>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Timestamp</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <sc-for list="{{ activity }}" as="a" hint-placeholder-count="6">
+                          <tr>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:12.5px;">{{ a.user }}</td>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);">{{ a.action }}</td>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);color:var(--text-muted);">{{ a.detail }}</td>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">{{ a.time }}</td>
+                          </tr>
+                        </sc-for>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;display:flex;flex-direction:column;gap:8px;">
+                      <h4 style="margin:0;font-size:13px;font-weight:700;">Quick actions</h4>
+                      <button type="button" onClick="{{ goMasters }}" style="text-align:left;border:1px solid var(--border);background:var(--surface-2);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--text);cursor:pointer;">Manage masters</button>
+                      <button type="button" onClick="{{ goReports }}" style="text-align:left;border:1px solid var(--border);background:var(--surface-2);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--text);cursor:pointer;">View reports</button>
+                      <button type="button" style="text-align:left;border:1px solid var(--danger);background:var(--danger-tint);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--danger);cursor:pointer;">Lock application</button>
+                    </div>
+                    <div style="background:var(--accent-tint-bg);color:var(--accent-tint-text);border-radius:var(--radius-lg);padding:16px 18px;">
+                      <h4 style="margin:0 0 6px;font-size:12.5px;font-weight:700;">Sole authority</h4>
+                      <p style="margin:0;font-size:12.5px;line-height:1.5;">Only Administrators can authorize data export or change auto-fixing rules. 2 export requests are awaiting your sign-off.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ isMasters }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:10px;">
+                  <sc-for list="{{ mastersTabs }}" as="t" hint-placeholder-count="10">
+                    <button type="button" onClick="{{ t.go }}" style="{{ t.tabStyle }}">{{ t.label }}</button>
+                  </sc-for>
+                </div>
+
+                <div style="display:grid;grid-template-columns:340px 1fr;gap:18px;">
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;display:flex;flex-direction:column;gap:12px;">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between;">
+                      <h3 style="margin:0;font-size:15px;font-weight:700;">Edit group</h3>
+                      <span style="font-size:11px;font-family:var(--font-mono);color:var(--accent);background:var(--accent-tint-bg);padding:3px 8px;border-radius:4px;">v3 · edited 2d ago</span>
+                    </div>
+
+                    <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted);">
+                      <span>Group name</span>
+                      <input value="Central Board of Secondary Education" readOnly="{{ true }}" style="height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:13px;">
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted);">
+                      <span>Group code</span>
+                      <input value="CBSE" readOnly="{{ true }}" style="height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-family:var(--font-mono);font-size:13px;">
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted);">
+                      <span>Contact</span>
+                      <input value="registrar@cbse-office.example" readOnly="{{ true }}" style="height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:13px;">
+                    </label>
+
+                    <div style="display:flex;gap:8px;margin-top:4px;">
+                      <button type="button" style="flex:1;height:36px;border:none;border-radius:6px;background:var(--accent);color:var(--bg);font-family:var(--font-heading);font-weight:700;font-size:13px;cursor:pointer;">Update group</button>
+                      <button type="button" style="height:36px;padding:0 14px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font-size:13px;cursor:pointer;">Reset</button>
+                    </div>
+                    <button type="button" style="text-align:left;border:none;background:transparent;color:var(--accent);font-size:12px;cursor:pointer;padding:0;">View version history →</button>
+                  </div>
+
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                      <h3 style="margin:0;font-size:15px;font-weight:700;">Groups</h3>
+                      <span style="font-size:12px;color:var(--text-muted);">{{ groups.length }} groups · never deleted, only versioned</span>
+                    </div>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                      <thead>
+                        <tr>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Name</th>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Code</th>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Version</th>
+                          <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);"></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <sc-for list="{{ groups }}" as="g" hint-placeholder-count="5">
+                          <tr>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);">{{ g.name }}</td>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);color:var(--text-muted);font-family:var(--font-mono);">{{ g.code }}</td>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);"><span style="font-size:11px;font-family:var(--font-mono);background:var(--accent2-tint-bg);color:var(--accent2-tint-text);padding:3px 8px;border-radius:4px;">{{ g.version }}</span></td>
+                            <td style="padding:9px 6px;border-bottom:1px solid var(--border);"><button type="button" style="border:none;background:transparent;color:var(--accent);font-size:12px;cursor:pointer;">Edit</button></td>
+                          </tr>
+                        </sc-for>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ isReports }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:10px 16px;">
+                  <span style="font-size:12px;color:var(--text-muted);">Date range</span>
+                  <span style="font-size:13px;font-weight:600;">Last 30 days</span>
+                  <span style="width:1px;height:18px;background:var(--border);"></span>
+                  <span style="font-size:12px;color:var(--text-muted);">Examination type</span>
+                  <span style="font-size:13px;font-weight:600;">All</span>
+                  <button type="button" style="margin-left:auto;height:34px;padding:0 16px;border:none;border-radius:6px;background:var(--accent);color:var(--bg);font-family:var(--font-heading);font-weight:700;font-size:13px;cursor:pointer;">Export report</button>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;">
+                    <h3 style="margin:0 0 14px;font-size:14px;font-weight:700;">Papers processed / day</h3>
+                    <div style="display:flex;align-items:flex-end;gap:8px;height:140px;">
+                      <sc-for list="{{ chartBars }}" as="b" hint-placeholder-count="10">
+                        <div style="{{ b.barStyle }}"></div>
+                      </sc-for>
+                    </div>
+                  </div>
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;display:flex;flex-direction:column;gap:12px;">
+                    <h3 style="margin:0;font-size:14px;font-weight:700;">QC pass rate</h3>
+                    <div style="display:flex;align-items:center;gap:20px;">
+                      <div style="{{ donutStyle }}"></div>
+                      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+                        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--accent);margin-right:8px;"></span>Passed — 92%</span>
+                        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--border);margin-right:8px;"></span>Flagged — 8%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;">
+                  <h3 style="margin:0 0 12px;font-size:14px;font-weight:700;">Batch approval status</h3>
+                  <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                    <thead>
+                      <tr>
+                        <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Batch</th>
+                        <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Reviewer</th>
+                        <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Papers</th>
+                        <th style="text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding:8px 6px;border-bottom:1px solid var(--border);">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <sc-for list="{{ batches }}" as="bt" hint-placeholder-count="5">
+                        <tr>
+                          <td style="padding:9px 6px;border-bottom:1px solid var(--border);font-family:var(--font-mono);">{{ bt.id }}</td>
+                          <td style="padding:9px 6px;border-bottom:1px solid var(--border);">{{ bt.reviewer }}</td>
+                          <td style="padding:9px 6px;border-bottom:1px solid var(--border);">{{ bt.count }}</td>
+                          <td style="padding:9px 6px;border-bottom:1px solid var(--border);"><span style="{{ bt.statusStyle }}">{{ bt.status }}</span></td>
+                        </tr>
+                      </sc-for>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;flex-direction:column;gap:18px;max-width:640px;">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px;display:flex;flex-direction:column;gap:12px;">
+                  <h3 style="margin:0;font-size:15px;font-weight:700;">Appearance</h3>
+                  <p style="margin:0;font-size:12.5px;color:var(--text-muted);">Choose Day, Dusk or Night. Your preference is saved to your account and applied on every login.</p>
+                  <div style="display:flex;gap:10px;">
+                    <sc-for list="{{ modeCards }}" as="mc" hint-placeholder-count="3">
+                      <button type="button" onClick="{{ mc.go }}" style="{{ mc.cardStyle }}">
+                        <span style="{{ mc.swatchStyle }}"></span>
+                        <span style="font-size:13px;font-weight:600;">{{ mc.label }}</span>
+                      </button>
+                    </sc-for>
+                  </div>
+                </div>
+
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px;display:flex;flex-direction:column;gap:14px;">
+                  <h3 style="margin:0;font-size:15px;font-weight:700;">Account</h3>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+                    <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted);">
+                      <span>Username</span>
+                      <span style="font-size:14px;color:var(--text);font-family:var(--font-mono);">admin.rao</span>
+                    </label>
+                    <label style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-muted);">
+                      <span>Role</span>
+                      <span style="font-size:14px;color:var(--text);">Administrator</span>
+                    </label>
+                  </div>
+                  <button type="button" style="align-self:flex-start;height:36px;padding:0 16px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:13px;cursor:pointer;">Change password</button>
+                </div>
+
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:22px;display:flex;flex-direction:column;gap:12px;">
+                  <h3 style="margin:0;font-size:15px;font-weight:700;">Session</h3>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:13px;">Automatic sign-out after inactivity</span>
+                    <span style="font-size:13px;font-weight:600;font-family:var(--font-mono);">15 min</span>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+
+          </main>
+        </div>
+      </div>
+    </sc-if>
+
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const SCREENS = [
+  { key: 'login', label: 'Login', title: 'Sign in', subtitle: '' },
+  { key: 'dashboard', label: 'Dashboard', title: 'Dashboard', subtitle: 'Overview for Administrator · S. Rao' },
+  { key: 'masters', label: 'Masters', title: 'Masters', subtitle: 'Manage masters and rules. Every change is versioned, never deleted.' },
+  { key: 'reports', label: 'Reports', title: 'Reports', subtitle: 'Processing and QC performance across all groups.' },
+  { key: 'settings', label: 'Settings', title: 'Settings', subtitle: 'Appearance, account and session preferences.' },
+];
+const MODES = ['day', 'dusk', 'night'];
+const MASTERS_TABS = ['Groups', 'Users', 'Session', 'Examination Type', 'Program', 'Extraction Config', 'Jumbling Config', 'Template Config', 'Subject', 'Template'];
+
+const KPIS = [
+  { kicker: 'Papers today', value: '1,240', note: '+8% vs yesterday' },
+  { kicker: 'Batches in QC', value: '12', note: '3 awaiting review' },
+  { kicker: 'Flags pending', value: '34', note: 'across 5 groups' },
+  { kicker: 'Active master versions', value: '18', note: 'last change 2h ago' },
+];
+const ACTIVITY = [
+  { user: 'r.iyer', action: 'Approved batch', detail: 'CBSE · Batch #2291', time: '2026-08-17 09:42' },
+  { user: 'admin.rao', action: 'Updated master', detail: 'Group: ICSE (v4)', time: '2026-08-17 09:10' },
+  { user: 'p.singh', action: 'Ran QC check', detail: 'Handwriting confidence ≥ 0.8', time: '2026-08-17 08:55' },
+  { user: 'admin.rao', action: 'Authorized export', detail: 'Batch #2288 → Excel', time: '2026-08-16 18:20' },
+  { user: 'n.das', action: 'Flagged paper', detail: 'Roll 88213 · illegible response', time: '2026-08-16 17:04' },
+  { user: 'r.iyer', action: 'Signed off', detail: 'State Board · Batch #2280', time: '2026-08-16 15:37' },
+];
+const GROUPS = [
+  { name: 'Central Board of Secondary Education', code: 'CBSE', version: 'v3' },
+  { name: 'Indian Certificate of Secondary Education', code: 'ICSE', version: 'v4' },
+  { name: 'Maharashtra State Board', code: 'MSB', version: 'v2' },
+  { name: 'Tamil Nadu State Board', code: 'TNSB', version: 'v1' },
+  { name: 'Delhi Public Examination Council', code: 'DPEC', version: 'v5' },
+];
+const BATCHES = [
+  { id: '#2291', reviewer: 'R. Iyer', count: 240, status: 'Approved' },
+  { id: '#2292', reviewer: 'N. Das', count: 180, status: 'In review' },
+  { id: '#2293', reviewer: '—', count: 96, status: 'QC pending' },
+  { id: '#2288', reviewer: 'R. Iyer', count: 310, status: 'Approved' },
+  { id: '#2286', reviewer: 'P. Singh', count: 74, status: 'Flagged' },
+];
+const BAR_HEIGHTS = [40, 55, 48, 70, 62, 80, 58, 90, 74, 66];
+
+const ICON_SHAPES = {
+  dashboard: [
+    ['rect', { x: 3, y: 3, width: 7, height: 7, rx: 1 }],
+    ['rect', { x: 14, y: 3, width: 7, height: 7, rx: 1 }],
+    ['rect', { x: 3, y: 14, width: 7, height: 7, rx: 1 }],
+    ['rect', { x: 14, y: 14, width: 7, height: 7, rx: 1 }],
+  ],
+  masters: [
+    ['rect', { x: 3, y: 4, width: 18, height: 4, rx: 1 }],
+    ['rect', { x: 3, y: 10, width: 18, height: 4, rx: 1 }],
+    ['rect', { x: 3, y: 16, width: 18, height: 4, rx: 1 }],
+  ],
+  reports: [
+    ['line', { x1: 5, y1: 20, x2: 5, y2: 10 }],
+    ['line', { x1: 12, y1: 20, x2: 12, y2: 4 }],
+    ['line', { x1: 19, y1: 20, x2: 19, y2: 14 }],
+  ],
+  settings: [
+    ['circle', { cx: 12, cy: 12, r: 3.2 }],
+    ['circle', { cx: 12, cy: 12, r: 8.5 }],
+  ],
+};
+function buildIcon(key) {
+  const shapes = ICON_SHAPES[key] || [];
+  return React.createElement(
+    'svg',
+    { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    shapes.map(([tag, props], i) => React.createElement(tag, { key: i, ...props })),
+  );
+}
+
+class Component extends DCLogic {
+  state = { screen: 'dashboard', mode: 'day', mastersTab: 'Groups' };
+
+  renderVals() {
+    const { screen, mode, mastersTab } = this.state;
+    const setScreen = (s) => this.setState({ screen: s });
+    const setMode = (m) => this.setState({ mode: m });
+
+    const screens = SCREENS.map((s) => ({
+      label: s.label,
+      go: () => setScreen(s.key),
+      tabStyle: `border:none;cursor:pointer;font-size:12px;padding:6px 12px;border-radius:5px;background:${screen === s.key ? '#eef1f4' : 'transparent'};color:${screen === s.key ? '#12151a' : 'rgba(238,241,244,.65)'};`,
+    }));
+
+    const modeLabel = { day: 'Day', dusk: 'Dusk', night: 'Night' };
+    const modes = MODES.map((m) => ({
+      label: modeLabel[m],
+      go: () => setMode(m),
+      tabStyle: `border:none;cursor:pointer;font-size:11px;padding:6px 12px;background:${mode === m ? '#eef1f4' : 'transparent'};color:${mode === m ? '#12151a' : 'rgba(238,241,244,.65)'};`,
+      headerTabStyle: `border:none;cursor:pointer;font-size:12px;padding:6px 14px;font-family:'Public Sans',sans-serif;background:${mode === m ? 'var(--accent)' : 'transparent'};color:${mode === m ? 'var(--bg)' : 'var(--text-muted)'};`,
+    }));
+    const modeCards = MODES.map((m) => ({
+      label: modeLabel[m],
+      go: () => setMode(m),
+      cardStyle: `display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px 16px;border-radius:6px;border:1px solid ${mode === m ? 'var(--accent)' : 'var(--border)'};background:var(--surface-2);cursor:pointer;`,
+      swatchStyle: `display:block;width:100%;height:32px;border-radius:4px;background:${m === 'day' ? 'oklch(98% 0.004 195)' : m === 'dusk' ? 'oklch(27% 0.013 255)' : 'oklch(19% 0.012 255)'};border:1px solid var(--border);`,
+    }));
+
+    const cur = SCREENS.find((s) => s.key === screen) || SCREENS[0];
+
+    const navItems = ['dashboard', 'masters', 'reports', 'settings'].map((key) => {
+      const s = SCREENS.find((x) => x.key === key);
+      const active = screen === key;
+      return {
+        label: s.label,
+        go: () => setScreen(key),
+        icon: buildIcon(key),
+        iconWrap: `display:flex;align-items:center;justify-content:center;width:16px;height:16px;color:${active ? 'var(--accent)' : 'var(--text-muted)'};`,
+        navStyle: `display:flex;align-items:center;gap:11px;border:none;cursor:pointer;text-align:left;padding:9px 11px;border-radius:6px;font-size:13px;font-weight:500;background:${active ? 'var(--accent-tint-bg)' : 'transparent'};color:${active ? 'var(--accent-tint-text)' : 'var(--text)'};`,
+      };
+    });
+
+    const mastersTabs = MASTERS_TABS.map((label) => ({
+      label,
+      go: () => this.setState({ mastersTab: label }),
+      tabStyle: `border:1px solid ${mastersTab === label ? 'var(--accent)' : 'var(--border)'};cursor:pointer;font-size:12.5px;padding:7px 13px;border-radius:5px;background:${mastersTab === label ? 'var(--accent)' : 'var(--surface)'};color:${mastersTab === label ? 'var(--bg)' : 'var(--text-muted)'};`,
+    }));
+
+    const chartBars = BAR_HEIGHTS.map((h) => ({
+      barStyle: `flex:1;height:${h}%;border-radius:2px 2px 0 0;background:var(--accent);opacity:${0.55 + h / 250};`,
+    }));
+
+    const statusColor = {
+      Approved: ['var(--accent2-tint-bg)', 'var(--accent2-tint-text)'],
+      'In review': ['var(--accent-tint-bg)', 'var(--accent-tint-text)'],
+      'QC pending': ['var(--surface-2)', 'var(--text-muted)'],
+      Flagged: ['var(--danger-tint)', 'var(--danger)'],
+    };
+    const batches = BATCHES.map((b) => {
+      const [bg, fg] = statusColor[b.status] || ['var(--surface-2)', 'var(--text)'];
+      return { ...b, statusStyle: `font-size:11px;font-family:var(--font-mono);padding:3px 8px;border-radius:4px;background:${bg};color:${fg};` };
+    });
+
+    const donutStyle = `width:88px;height:88px;border-radius:50%;background:conic-gradient(var(--accent) 0% 92%, var(--border) 92% 100%);flex-shrink:0;`;
+
+    return {
+      screens, modes, modeCards, mode,
+      isLogin: screen === 'login',
+      isApp: screen !== 'login',
+      isDashboard: screen === 'dashboard',
+      isMasters: screen === 'masters',
+      isReports: screen === 'reports',
+      isSettings: screen === 'settings',
+      screenTitle: cur.title,
+      screenSubtitle: cur.subtitle,
+      navItems,
+      goMasters: () => setScreen('masters'),
+      goReports: () => setScreen('reports'),
+      kpis: KPIS,
+      activity: ACTIVITY,
+      groups: GROUPS,
+      mastersTabs,
+      chartBars,
+      donutStyle,
+      batches,
+    };
+  }
+}
+</script>
+</body>
+</html>

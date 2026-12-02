@@ -1,0 +1,16 @@
+.DS_Store
+
+# Backend (Maven)
+backend/target/
+backend/src/main/resources/application-local.yml
+
+# Frontend (Node)
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+.vscode/
+
+# Original zip of design handoff — superseded by the unzipped DesignAssets/
+UI mockups awaiting details.zip

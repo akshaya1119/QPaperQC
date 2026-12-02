@@ -1,0 +1,35 @@
+.manuscript-status-report-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.manuscript-status-report-page__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.manuscript-status-report-page__actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.manuscript-status-report-page__results {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.manuscript-status-report-page__table th,
+.manuscript-status-report-page__table td {
+  vertical-align: top;
+  white-space: nowrap;
+}

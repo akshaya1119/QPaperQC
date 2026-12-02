@@ -1,0 +1,88 @@
+.manuscript-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.manuscript-viewer__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  color: var(--text, #1a1a1a);
+}
+
+.manuscript-viewer__zoom,
+.manuscript-viewer__rotate,
+.manuscript-viewer__pages {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+/* <button> elements get their own user-agent text color by default and don't inherit it from
+   the page the way normal text does — without this, the toolbar's background follows the theme
+   (via --surface) but the button labels/glyphs stay a fixed dark color, becoming unreadable
+   against Night mode's dark background. */
+.manuscript-viewer__zoom button,
+.manuscript-viewer__rotate button,
+.manuscript-viewer__pages button {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text, #1a1a1a);
+  cursor: pointer;
+}
+
+.manuscript-viewer__zoom button:disabled,
+.manuscript-viewer__rotate button:disabled,
+.manuscript-viewer__pages button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.manuscript-viewer__canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  /* Not "center": a zoomed page wider than the pane would be cut off on the left. Auto margins on
+     the page centre it while it fits and let it scroll from its left edge once it doesn't. */
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: rgba(120, 120, 120, 0.08);
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 8px;
+}
+
+/* react-pdf's own wrapper around the pages: centred while the pages fit, scrolls once zoomed wider. */
+.manuscript-viewer__canvas > .react-pdf__Document {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 auto;
+}
+
+.manuscript-viewer__page {
+  flex: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+.manuscript-viewer__image {
+  flex: none;
+  margin: 0 auto;
+}

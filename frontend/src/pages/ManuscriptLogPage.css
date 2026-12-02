@@ -1,0 +1,127 @@
+.manuscript-log-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.manuscript-log-page__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.manuscript-log-page__actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.manuscript-log-page__results {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.manuscript-log-page__table th,
+.manuscript-log-page__table td {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+/* Wider than the global .modal--wide (520px) by default — the summary fields alone (program
+   names, file names) crowd that width. Widens further once questions are shown, and the
+   maximize toggle in the header goes further still for the bilingual side-by-side table, which
+   can run to ~2300px of scrollable content. */
+.modal.manuscript-log-detail-modal {
+  max-width: 640px;
+}
+
+.modal.manuscript-log-detail-modal--wide {
+  max-width: min(1200px, 95vw);
+}
+
+.modal.manuscript-log-detail-modal--maximized {
+  width: 96vw;
+  max-width: 96vw;
+  height: 92vh;
+  max-height: 92vh;
+}
+
+.modal__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal__header-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.manuscript-log-detail-modal__summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.manuscript-log-detail-modal__summary dt {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.manuscript-log-detail-modal__summary dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.manuscript-log-detail-modal__actions {
+  margin-top: 0;
+}
+
+.manuscript-log-detail-modal__questions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.manuscript-log-detail-modal__questions h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.manuscript-log-detail-modal__table-scroll {
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.manuscript-log-detail-modal__table-scroll .group-table th,
+.manuscript-log-detail-modal__table-scroll .group-table td {
+  white-space: normal;
+  min-width: 140px;
+}
+
+.manuscript-log-detail-modal__table-scroll .group-table thead tr:first-child th {
+  text-align: center;
+  font-size: 11px;
+  color: var(--accent-tint-text);
+  background: var(--accent-tint-bg);
+  border-bottom: 1px solid var(--border);
+}

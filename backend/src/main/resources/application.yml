@@ -1,0 +1,117 @@
+spring:
+  application:
+    name: backend
+
+  servlet:
+    multipart:
+      # Ceiling for the LARGEST upload any screen accepts: Utility → Compress PDF (100MB), which
+      # exists to shrink files over the 40MB manuscript limit. Every other upload enforces its own
+      # smaller limit explicitly (UploadLimits: 40MB manuscripts / IDML / answer keys; 5MB group
+      # logos in GroupMasterService) — none may rely on this ceiling.
+      max-file-size: 100MB
+      max-request-size: 100MB
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: false # enabled per-datasource manually once control/tenant migration wiring is implemented
+
+  sql:
+    init:
+      mode: never # we use Flyway, not schema.sql/data.sql — this also avoids a circular
+                  # dependency between the @Primary routing datasource and the tenant registry
+
+server:
+  port: ${SERVER_PORT:8080}
+
+# Non-secret structure only. Actual secret values are supplied via environment
+# variables at runtime, or via a git-ignored application-local.yml for local dev
+# (see application-local.yml.example and design spec section 6).
+app:
+  datasource:
+    control:
+      jdbc-url: jdbc:postgresql://${CONTROL_DB_HOST}:${CONTROL_DB_PORT}/${CONTROL_DB_NAME}
+      username: ${CONTROL_DB_USER}
+      password: ${CONTROL_DB_PASSWORD}
+  encryption:
+    # Base64-encoded 256-bit AES key. Used to encrypt tenant DB connection passwords at rest.
+    key: ${TENANT_DB_ENCRYPTION_KEY}
+  cors:
+    # Comma-separated origins allowed to call the API from a browser (the Vite dev server's
+    # port can shift if 5173 is taken, so both common dev ports are listed by default).
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174}
+  storage:
+    # Local filesystem root for uploaded files (logos, and later manuscripts), per design spec §6.
+    base-dir: ${STORAGE_BASE_DIR:./storage}
+  auth:
+    email-otp:
+      # Second login step: a 6-digit code emailed after a correct password. Off unless set.
+      enabled: ${AUTH_EMAIL_OTP_ENABLED:false}
+  data-deletion:
+    # Permanently deleting one manuscript and all its data. Off unless enabled AND a password is
+    # set; the password lives only in the server's environment, never in the database or code.
+    enabled: ${DATA_DELETION_ENABLED:false}
+    password: ${DATA_DELETION_PASSWORD:}
+  security:
+    # Value an Administrator resets another user's password to when they can't use
+    # forgot-password themselves. Not a secret to protect from git — Administrators
+    # need to know it to relay it to the affected user.
+    default-password: ${DEFAULT_RESET_PASSWORD:Test1234!}
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-minutes: ${JWT_EXPIRATION_MINUTES:240}
+
+idml:
+  # Secret used to HMAC-sign the QPaperQCMeta provenance block embedded in every generated IDML
+  # (manuscriptId + manuscriptName + generatedAt) — required, no default, same as jwt.secret
+  # above: a missing/blank key would make the signature check meaningless (anyone could forge a
+  # "valid" signature of an empty key).
+  signing-key: ${IDML_SIGNING_KEY}
+
+gemini:
+  api:
+    # Blank until GEMINI_API_KEY is supplied — the app starts fine without it; extraction
+    # calls will simply fail (retryable-condition check treats auth errors as non-retryable,
+    # so failure is immediate and the transaction is marked FAILED with a clear reason).
+    key: ${GEMINI_API_KEY:}
+    url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com/v1beta/models}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    timeout-seconds: 180
+    # Read timeout for a single Gemini call. Raised from 200 after a batched, reasoning-heavy QC
+    # call (correct-answer determination across 47 questions, post the max-output-tokens bump to
+    # 65536) exceeded 200s and was killed mid-response — Spring's RestClient reports that as a
+    # misleading "content type application/octet-stream" extraction error, but the real cause
+    # (visible only in the exception's cause chain) is java.net.SocketTimeoutException: Read timed out.
+    http-timeout-seconds: 480
+    max-retries: 2
+    # gemini-2.5-flash's ceiling — raised from 32768 after a batched QC call (one prompt covering
+    # every question in a language group) got cut off mid-response on a large paper: this model's
+    # internal "thinking" tokens count against the same budget as the visible output, so the
+    # effective room left for the actual JSON can be well under the nominal limit.
+    max-output-tokens: 65536
+    extraction-pages-per-chunk: 10
+    extraction-concurrency: 3
+
+excel:
+  # excel-generator.md §4 — global kill-switch and per-cell text-length budget for
+  # rendering LaTeX cells to embedded PNG images rather than leaving raw $...$ markup.
+  render-equations: true
+  equation-max-surrounding-chars: 140
+
+aws:
+  ses:
+    access-key-id: ${AWS_SES_ACCESS_KEY_ID}
+    secret-access-key: ${AWS_SES_SECRET_ACCESS_KEY}
+    region: ${AWS_SES_REGION}
+    # Must be a verified identity (address or domain) in this SES account.
+    from-address: ${AWS_SES_FROM_ADDRESS}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
