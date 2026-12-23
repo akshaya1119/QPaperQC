@@ -7,7 +7,9 @@ import {
   exportIdml,
   getIdmlFormat,
   previewIdml,
+  rebalanceIdmlQuestions,
   type PreviewData,
+  type ResolvedLayout,
   type Columns,
   type IdmlFormatSettings,
   type IdmlFormatView,
@@ -33,7 +35,7 @@ export default function ExportIdmlPage() {
   const [latestBatch, setLatestBatch] = useState<MasterContentBatch | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
 
-  const [rowFormat, setRowFormat] = useState<RowFormat>('TWO_ROW');
+  const [rowFormat, setRowFormat] = useState<RowFormat>('ONE_ROW');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState<number | null>(null);
@@ -50,13 +52,19 @@ export default function ExportIdmlPage() {
   // "Questions on each page" for this manuscript; patternChanged = differs from Page Count Master's.
   const [pagePatternText, setPagePatternText] = useState('');
   const [patternChanged, setPatternChanged] = useState(false);
+  // Optional user target content pages; when set, backend fits layout into this page budget.
+  const [targetPagesText, setTargetPagesText] = useState('');
   // Live preview: re-planned by the server shortly after a setting changes; text and spacing redrawn at once.
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
+  const [resolvedLayout, setResolvedLayout] = useState<ResolvedLayout | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.75);
+  const [showGuides, setShowGuides] = useState(false);
   const [onlyOwn, setOnlyOwn] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [rebalancing, setRebalancing] = useState(false);
+  const [rebalanceMessage, setRebalanceMessage] = useState<string | null>(null);
 
   const loadManuscripts = async () => {
     setListError(null);
@@ -87,14 +95,17 @@ export default function ExportIdmlPage() {
   const openManuscript = async (manuscript: EligibleManuscript) => {
     setActive(manuscript);
     setExportError(null);
+    setRebalanceMessage(null);
     setLatestBatch(null);
     setStatusLoading(true);
     setFormatView(null);
     setOwnFormats({});
     setPreviewData(null);
+    setResolvedLayout(null);
     setPreviewError(null);
     setPaperSpacing({ afterQuestion: '', afterOptions: '', between: '' });
     setOtherFontSize('');
+    setTargetPagesText('');
     try {
       setLatestBatch(await getLatestMasterContentBatch(manuscript.transactionId));
       try {
@@ -149,6 +160,13 @@ export default function ExportIdmlPage() {
     };
   };
 
+  const parsedTargetPages = (() => {
+    const trimmed = targetPagesText.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    return Number.isInteger(n) && n >= 1 ? n : NaN;
+  })();
+
   /** What is wrong with the typed "questions on each page" ('' when it is fine or empty). */
   const patternProblem = (() => {
     if (!formatView || !pagePatternText.trim()) return '';
@@ -157,15 +175,18 @@ export default function ExportIdmlPage() {
     if (pages.some((x) => x < 1)) return 'Every page needs at least 1 question.';
     const total = pages.reduce((a, b) => a + b, 0);
     if (total !== formatView.questionCount) return `Adds up to ${total} questions; the paper has ${formatView.questionCount}.`;
-    if (formatView.expectedPages > 0 && pages.length > formatView.expectedPages) {
-      return `${pages.length} pages — more than Expected Pages (${formatView.expectedPages}).`;
+    const budget = parsedTargetPages != null && !Number.isNaN(parsedTargetPages) ? parsedTargetPages : formatView.expectedPages;
+    if (budget > 0 && pages.length > budget) {
+      return `${pages.length} pages — more than Target/Expected Pages (${budget}).`;
     }
     return '';
   })();
 
+  const targetPagesInvalid = Number.isNaN(parsedTargetPages);
   const formatInvalid = [paperSpacing.afterQuestion, paperSpacing.afterOptions, paperSpacing.between,
     ...Object.values(ownFormats).flatMap((f) => [f.afterQuestion, f.afterOptions])].some((v) => !spacingValid(v))
-    || patternProblem !== '';
+    || patternProblem !== ''
+    || targetPagesInvalid;
 
   const setOwn = (questionNumber: string, field: keyof OwnFormatInputs, value: string) => {
     setOwnFormats((prev) => {
@@ -186,8 +207,11 @@ export default function ExportIdmlPage() {
     setFormatView(null);
     setOwnFormats({});
     setPreviewData(null);
+    setResolvedLayout(null);
     setPreviewError(null);
     setExportError(null);
+    setRebalanceMessage(null);
+    setTargetPagesText('');
     loadManuscripts();
   };
 
@@ -196,10 +220,12 @@ export default function ExportIdmlPage() {
   const handleCheckLayout = async (size: number | null = fontSize, cols: Columns | null = columns) => {
     if (!active) return;
     setExportError(null);
+    setRebalanceMessage(null);
     setChecking(true);
     try {
+      const target = targetPagesInvalid ? null : parsedTargetPages;
       const result = await checkIdmlLayout(active.transactionId, isBilingual ? rowFormat : undefined, size ?? undefined,
-        isBilingual ? undefined : cols ?? undefined, formatSettings());
+        isBilingual ? undefined : cols ?? undefined, formatSettings(), target);
       setLayout(result);
       setFontSize(result.fontSize);
       if (result.columns) setColumns(result.columns);
@@ -207,6 +233,54 @@ export default function ExportIdmlPage() {
       setExportError(errorText(err, 'Could not check the layout'));
     } finally {
       setChecking(false);
+    }
+  };
+
+  const handleRebalanceQuestions = async () => {
+    if (!active) return;
+    setExportError(null);
+    setRebalanceMessage(null);
+    setRebalancing(true);
+    try {
+      const target = targetPagesInvalid ? null : parsedTargetPages;
+      const res = await rebalanceIdmlQuestions(
+        active.transactionId,
+        isBilingual ? rowFormat : undefined,
+        fontSize ?? undefined,
+        isBilingual ? undefined : columns ?? undefined,
+        formatSettings(),
+        target,
+      );
+      if (res.swaps.length > 0) {
+        setOwnFormats((prev) => {
+          const next = { ...prev };
+          for (const s of res.swaps) {
+            const a = next[s.fromQuestionNumber];
+            const b = next[s.toQuestionNumber];
+            if (b) next[s.fromQuestionNumber] = b;
+            else delete next[s.fromQuestionNumber];
+            if (a) next[s.toQuestionNumber] = a;
+            else delete next[s.toQuestionNumber];
+          }
+          return next;
+        });
+      }
+      setFormatView(await getIdmlFormat(active.transactionId));
+      setLayout(res.check);
+      const remaining = res.check.overfullPages ?? [];
+      if (res.swapsApplied === 0) {
+        setRebalanceMessage('No valid question swaps were found without overflowing another page.');
+      } else if (remaining.length === 0) {
+        setRebalanceMessage(`Swapped ${res.swapsApplied} question pair(s) with pages that had space — all pages now fit.`);
+      } else {
+        setRebalanceMessage(
+          `Swapped ${res.swapsApplied} question pair(s); page(s) ${remaining.join(', ')} still exceed capacity.`,
+        );
+      }
+    } catch (err) {
+      setExportError(errorText(err, 'Could not rebalance overflowing pages'));
+    } finally {
+      setRebalancing(false);
     }
   };
 
@@ -224,8 +298,9 @@ export default function ExportIdmlPage() {
     const timer = window.setTimeout(async () => {
       setPreviewLoading(true);
       try {
+        const target = targetPagesInvalid ? null : parsedTargetPages;
         const data = await previewIdml(active.transactionId, isBilingual ? rowFormat : undefined, fontSize ?? undefined,
-          isBilingual ? undefined : columns ?? undefined, formatSettings());
+          isBilingual ? undefined : columns ?? undefined, formatSettings(), target);
         if (cancelled) return;
         setPreviewData(data);
         setPreviewError(null);
@@ -243,7 +318,7 @@ export default function ExportIdmlPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.transactionId, latestBatch?.transferredAt, formatView, rowFormat, fontSize, otherFontSize, columns, paperSpacing,
-    ownFormats, pagePatternText, patternChanged, formatInvalid]);
+    ownFormats, pagePatternText, patternChanged, targetPagesText, formatInvalid]);
 
   const previewSettings = useMemo<PreviewSettings>(() => {
     const own: PreviewSettings['own'] = {};
@@ -256,7 +331,7 @@ export default function ExportIdmlPage() {
       };
     }
     return {
-      fontSize: fontSize ?? previewData?.check.fontSize ?? 12,
+      fontSize: previewData?.check.fontSize ?? fontSize ?? 12,
       otherFontSize: isBilingual ? pointsOrNull(otherFontSize) : null,
       afterQuestion: pointsOrNull(paperSpacing.afterQuestion),
       afterOptions: pointsOrNull(paperSpacing.afterOptions),
@@ -268,8 +343,11 @@ export default function ExportIdmlPage() {
   const handleExport = async () => {
     if (!active) return;
     if (formatInvalid) {
-      setExportError(patternProblem ? `Questions on each page: ${patternProblem}`
-        : 'Spacing must be a number of points between 0 and 72 (or empty for standard).');
+      setExportError(targetPagesInvalid
+        ? 'Target pages must be a whole number of at least 1 (or empty).'
+        : patternProblem
+          ? `Questions on each page: ${patternProblem}`
+          : 'Spacing must be a number of points between 0 and 72 (or empty for standard).');
       return;
     }
     if (layout && layout.tooTallQuestions.length > 0) {
@@ -289,8 +367,9 @@ export default function ExportIdmlPage() {
     setExportError(null);
     setExporting(true);
     try {
+      const target = targetPagesInvalid ? null : parsedTargetPages;
       await exportIdml(active.transactionId, isBilingual ? rowFormat : undefined, fontSize ?? undefined,
-        isBilingual ? undefined : columns ?? undefined, formatSettings());
+        isBilingual ? undefined : columns ?? undefined, formatSettings(), target, resolvedLayout);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Could not export IDML');
     } finally {
@@ -345,7 +424,7 @@ export default function ExportIdmlPage() {
                 checked={rowFormat === 'ONE_ROW'}
                 onChange={() => setRowFormat('ONE_ROW')}
               />{' '}
-              One Row
+              One Row (question &amp; options in one block)
             </label>
             <label>
               <input
@@ -354,7 +433,7 @@ export default function ExportIdmlPage() {
                 checked={rowFormat === 'TWO_ROW'}
                 onChange={() => setRowFormat('TWO_ROW')}
               />{' '}
-              Two Row
+              Two Row (separate question &amp; options)
             </label>
           </div>
         )}
@@ -368,25 +447,25 @@ export default function ExportIdmlPage() {
               <input
                 type="radio"
                 name="columns"
-                checked={(columns ?? 'ONE_COLUMN') === 'ONE_COLUMN'}
+                checked={(columns ?? 'TWO_COLUMN') === 'TWO_COLUMN'}
+                onChange={() => {
+                  setColumns('TWO_COLUMN');
+                  handleCheckLayout(fontSize, 'TWO_COLUMN');
+                }}
+              />{' '}
+              Two columns (down left column, then right — e.g. 1–4 left, 5–8 right)
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="columns"
+                checked={columns === 'ONE_COLUMN'}
                 onChange={() => {
                   setColumns('ONE_COLUMN');
                   handleCheckLayout(fontSize, 'ONE_COLUMN');
                 }}
               />{' '}
               One column
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="columns"
-                checked={columns === 'TWO_COLUMN'}
-                onChange={() => {
-                  setColumns('TWO_COLUMN');
-                  handleCheckLayout(fontSize, 'TWO_COLUMN');
-                }}
-              />{' '}
-              Two columns (questions go down the left column, then down the right)
             </label>
           </div>
         )}
@@ -422,32 +501,123 @@ export default function ExportIdmlPage() {
                     setLayout(null);
                   }}
                 >
-                  <option value="">same as English</option>
-                  {FONT_SIZES.map((size) => (
+                  <option value="">auto ({Math.min(21, (fontSize ?? 12) + 3)} pt)</option>
+                  {HINDI_FONT_SIZES.map((size) => (
                     <option key={size} value={String(size)}>{size} pt</option>
                   ))}
                 </select>
               </label>
             )}
+            <label style={{ marginRight: '1rem' }}>
+              Target pages{' '}
+              <input
+                type="number"
+                min={1}
+                max={formatView?.questionCount ?? 500}
+                value={targetPagesText}
+                placeholder={formatView?.expectedPages ? String(formatView.expectedPages) : 'auto'}
+                onChange={(e) => {
+                  setTargetPagesText(e.target.value);
+                  setLayout(null);
+                }}
+                style={{ width: '4.5rem', borderColor: targetPagesInvalid ? 'crimson' : undefined }}
+              />
+            </label>
             <button type="button" className="login-form__toggle-password" onClick={() => handleCheckLayout()} disabled={checking}>
               {checking ? 'Checking…' : 'Check layout'}
             </button>
+            {targetPagesInvalid && (
+              <p className="login-form__error" style={{ marginTop: '0.25rem' }}>
+                Target pages must be a whole number of at least 1.
+              </p>
+            )}
             {layout && (
               <p className={layout.pagesOver > 0 ? 'login-form__error' : 'master-content-transfer-page__meta'} style={{ marginTop: '0.5rem' }}>
                 {layout.pagesOver > 0
                   ? `⚠ Needs ${layout.contentPages} content pages — the target is ${layout.expectedPages} (${layout.pagesOver} over) at ${layout.fontSize} pt. Choose a smaller font size and check again, or export anyway.`
-                  : `Fits at ${layout.fontSize} pt: ${layout.contentPages} content + ${layout.roughWorkPages} rough work = ${layout.expectedPages} pages.`}
+                  : layout.roughWorkPages >= 4
+                    ? `Fits at ${layout.fontSize} pt: 2 front + ${layout.contentPages} content + ${layout.roughWorkPages - 2} rough work = ${layout.expectedPages} pages.`
+                    : `Fits at ${layout.fontSize} pt: ${layout.contentPages} content + ${layout.roughWorkPages} rough work = ${layout.expectedPages} pages.`}
                 <br />
                 {layout.pagePattern
                   ? <>Questions per page: {layout.questionsPerPage.join(', ')} — as set in Page Count Master.</>
-                  : <>Questions per page: {layout.questionsPerPage.join(', ')} (target {layout.targetQuestionsPerPage}; pages are filled by question length).</>}
+                  : <>Questions per page: {layout.questionsPerPage.join(', ')} (target {layout.targetQuestionsPerPage}; balanced across pages at ≥ 20 pt line spacing).</>}
               </p>
             )}
+            {layout?.pageMetrics && layout.pageMetrics.length > 0 && (
+              <div style={{ maxHeight: '14rem', overflowY: 'auto', marginTop: '0.5rem' }}>
+                <table className="group-table">
+                  <thead>
+                    <tr>
+                      <th>Page</th>
+                      <th>Qs</th>
+                      <th>Occupied</th>
+                      <th>Available</th>
+                      <th>Remaining</th>
+                      <th>Line Spacing</th>
+                      <th>Q→Opt</th>
+                      <th>Opts</th>
+                      <th>Q Gap</th>
+                      <th>Used</th>
+                      <th>Overflow</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {layout.pageMetrics.map((m) => (
+                      <tr key={m.pageNumber}>
+                        <td>{m.pageNumber}</td>
+                        <td>{m.questionCount}</td>
+                        <td>{m.occupiedHeight} pt</td>
+                        <td>{m.availableHeight} pt</td>
+                        <td>{m.remainingHeight} pt</td>
+                        <td>{m.actualLineSpacing} pt</td>
+                        <td>{m.questionToOptionSpacing ?? '—'} pt</td>
+                        <td>{m.betweenOptionsSpacing ?? 0} pt</td>
+                        <td>{m.interQuestionSpacing} pt</td>
+                        <td>{m.utilizationPercent}%</td>
+                        <td>{m.overflow > 0 ? `${m.overflow} pt` : '0'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {layout?.overfullPages && layout.overfullPages.length > 0 && (
-              <p className="login-form__error" style={{ marginTop: '0.25rem' }}>
-                ⚠ At {layout.fontSize} pt the questions on page(s) {layout.overfullPages.join(', ')} look too tall for the page.
-                Choose a smaller font size and check again.
+              <div style={{ marginTop: '0.25rem' }}>
+                <p className="login-form__error">
+                  ⚠ At {layout.fontSize} pt the questions on page(s) {layout.overfullPages.join(', ')} look too tall for the page.
+                  Choose a smaller font size or swap questions with pages that have space.
+                </p>
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={handleRebalanceQuestions}
+                  disabled={rebalancing || checking}
+                  style={{ marginTop: '0.35rem' }}
+                >
+                  {rebalancing ? 'Swapping questions…' : 'Swap questions from pages with space'}
+                </button>
+              </div>
+            )}
+            {rebalanceMessage && (
+              <p className="master-content-transfer-page__meta" style={{ marginTop: '0.25rem' }}>
+                {rebalanceMessage}
               </p>
+            )}
+            {layout?.validationChecks && layout.validationChecks.length > 0 && (
+              <div style={{ marginTop: '0.6rem', padding: '0.5rem 0.75rem', border: '1px solid var(--border, #ddd)', borderRadius: '6px', background: 'var(--surface-2, #fafafa)' }}>
+                <div style={{ fontWeight: 600, marginBottom: '0.35rem', fontSize: '0.9rem' }}>
+                  Validation checks ({layout.validationChecks.filter((c) => c.passed).length}/{layout.validationChecks.length} passed)
+                </div>
+                <ul style={{ margin: 0, paddingLeft: '1.1rem', listStyle: 'none', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                  {layout.validationChecks.map((c) => (
+                    <li key={c.code} style={{ color: c.passed ? '#166534' : '#b42318' }}>
+                      <strong>{c.passed ? '✓' : '⚠'} {c.label}:</strong>{' '}
+                      <span style={{ color: 'var(--text-muted, #444)' }}>{c.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             {layout && layout.tooTallQuestions.length > 0 && (
               <p className="login-form__error" style={{ marginTop: '0.25rem' }}>
@@ -572,7 +742,7 @@ export default function ExportIdmlPage() {
                                 <td>
                                   <select value={own.otherFontSize} onChange={(e) => setOwn(q.questionNumber, 'otherFontSize', e.target.value)}>
                                     <option value="">as paper</option>
-                                    {FONT_SIZES.map((size) => (
+                                    {HINDI_FONT_SIZES.map((size) => (
                                       <option key={size} value={String(size)}>{size} pt</option>
                                     ))}
                                   </select>
@@ -627,7 +797,7 @@ export default function ExportIdmlPage() {
           type="button"
           className="login-form__submit"
           onClick={handleExport}
-          disabled={exporting || checking || !latestBatch}
+          disabled={exporting || checking || previewLoading || !latestBatch}
         >
           {exporting ? 'Exporting…' : 'Export to IDML'}
         </button>
@@ -639,19 +809,35 @@ export default function ExportIdmlPage() {
             <span className="master-content-transfer-page__meta">
               {previewLoading ? 'Updating…' : 'Close to InDesign, not identical — check the final file in InDesign.'}
             </span>
-            <label style={{ marginLeft: 'auto' }}>
-              Zoom{' '}
-              <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
-                {[0.5, 0.6, 0.75, 0.9, 1, 1.25].map((z) => (
-                  <option key={z} value={z}>{Math.round(z * 100)}%</option>
-                ))}
-              </select>
-            </label>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                aria-pressed={showGuides}
+                onClick={() => setShowGuides((v) => !v)}
+                style={{
+                  background: showGuides ? '#fdf4ff' : 'var(--surface, #fff)',
+                  borderColor: showGuides ? '#c026d3' : undefined,
+                  color: showGuides ? '#a21caf' : undefined,
+                  fontWeight: 500,
+                }}
+              >
+                {showGuides ? 'Hide text area' : 'Show text area'}
+              </button>
+              <label>
+                Zoom{' '}
+                <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+                  {[0.5, 0.6, 0.75, 0.9, 1, 1.25].map((z) => (
+                    <option key={z} value={z}>{Math.round(z * 100)}%</option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
           {previewError && <p className="login-form__error">{previewError}</p>}
           {formatInvalid && <p className="login-form__error">Fix the spacing values to update the preview.</p>}
           {previewData ? (
-            <IdmlPreview data={previewData} settings={previewSettings} zoom={zoom} />
+            <IdmlPreview data={previewData} settings={previewSettings} zoom={zoom} showGuides={showGuides} onResolvedLayout={setResolvedLayout} />
           ) : (
             !previewError && <p className="master-content-transfer-page__meta">{latestBatch ? 'Drawing the pages…' : 'Transfer the manuscript first.'}</p>
           )}
@@ -715,6 +901,8 @@ export default function ExportIdmlPage() {
 
 // 18 pt down to 8 pt in half points; 12 pt is the template's standard size.
 const FONT_SIZES = Array.from({ length: 21 }, (_, i) => 18 - i * 0.5);
+// Bilingual Hindi defaults to English + 3 pt (up to 21 pt).
+const HINDI_FONT_SIZES = Array.from({ length: 27 }, (_, i) => 21 - i * 0.5);
 
 interface SpacingInputs {
   afterQuestion: string;

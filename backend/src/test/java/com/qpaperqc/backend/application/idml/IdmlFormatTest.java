@@ -98,7 +98,7 @@ class IdmlFormatTest {
                 format(null, null, null, Map.of("02", new IdmlFormat.QuestionFormat(10.5, null, null)))));
         for (String cell : cellsContaining(xml, "02.\t")) {
             assertTrue(cell.contains("PointSize=\"10.5\""), cell);
-            assertTrue(cell.contains("<Leading type=\"unit\">14</Leading>"), "line spacing scaled with the size: " + cell);
+            assertTrue(cell.contains("<Leading type=\"unit\">20</Leading>"), "minimum 20 pt line spacing enforced: " + cell);
         }
         assertEquals(2, cellsContaining(xml, "02.\t").size(), "English and Hindi");
         for (String cell : cellsContaining(xml, "03.\t")) {
@@ -154,7 +154,35 @@ class IdmlFormatTest {
         assertEquals(standard + 4 + 4 + 6, spaced, 0.001);
         double smaller = IdmlLayoutEstimator.height(q, IdmlTemplateGenerator.Language.BILINGUAL, IdmlTemplateGenerator.RowFormat.ONE_ROW,
                 IdmlTemplateGenerator.Columns.ONE_COLUMN, false, null, format(null, null, null, Map.of("01", new IdmlFormat.QuestionFormat(9.0, null, null))));
-        assertTrue(smaller < standard, "a smaller font: shorter");
+        assertTrue(smaller <= standard, "a smaller font is never taller");
+        var multiLine = new IdmlTemplateGenerator.Question("01",
+                "When propene reacts with HBr in the presence of peroxide, what product is formed?",
+                List.of("Option A", "Option B", "Option C", "Option D"),
+                null, null, false);
+        double multiAt15 = IdmlLayoutEstimator.height(multiLine, IdmlTemplateGenerator.Language.BILINGUAL, IdmlTemplateGenerator.RowFormat.ONE_ROW,
+                IdmlTemplateGenerator.Columns.ONE_COLUMN, false, null, IdmlFormat.standard(15));
+        double multiAt9 = IdmlLayoutEstimator.height(multiLine, IdmlTemplateGenerator.Language.BILINGUAL, IdmlTemplateGenerator.RowFormat.ONE_ROW,
+                IdmlTemplateGenerator.Columns.ONE_COLUMN, false, null, IdmlFormat.standard(9));
+        assertTrue(multiAt9 < multiAt15, "a multi-line stem wraps fewer lines at a smaller font");
+    }
+
+    @Test
+    void perQuestionBetweenOptionsAppliesOnlyToThatQuestion() throws IOException {
+        var ownBetween = new IdmlFormat.QuestionFormat(null, 4.0, 9.0, null, 3.5);
+        IdmlFormat fmt = format(null, null, null, Map.of("02", ownBetween));
+        String xml = stories(bilingual(IdmlTemplateGenerator.RowFormat.ONE_ROW, fmt));
+        String q1 = cellsContaining(xml, "01.\t").get(0);
+        String q2 = cellsContaining(xml, "02.\t").get(0);
+        assertTrue(q1.contains("SpaceAfter=\"0\""), "Q01 keeps default option spacing: " + q1);
+        assertTrue(q2.contains("SpaceAfter=\"3.5\""), "Q02 gets per-question option spacing: " + q2);
+
+        var q = questions(true).get(1);
+        double base = IdmlLayoutEstimator.height(q, IdmlTemplateGenerator.Language.BILINGUAL, IdmlTemplateGenerator.RowFormat.ONE_ROW,
+                IdmlTemplateGenerator.Columns.ONE_COLUMN, false, null, IdmlFormat.standard(12));
+        double withOwn = IdmlLayoutEstimator.height(q, IdmlTemplateGenerator.Language.BILINGUAL, IdmlTemplateGenerator.RowFormat.ONE_ROW,
+                IdmlTemplateGenerator.Columns.ONE_COLUMN, false, null, fmt);
+        // +3 after stem (4 - 1), +3 after options (9 - 6), +3.5 * 3 between options = +16.5 pt
+        assertEquals(base + 16.5, withOwn, 0.001);
     }
 
     @Test
@@ -166,7 +194,7 @@ class IdmlFormatTest {
         String english = q1.stream().filter(c -> c.contains("Sample stem")).findFirst().orElseThrow();
         String hindi = q1.stream().filter(c -> c.contains("नमूना")).findFirst().orElseThrow();
         assertTrue(english.contains("PointSize=\"11\"") && !english.contains("PointSize=\"12.5\""), english);
-        assertTrue(hindi.contains("PointSize=\"12.5\"") && hindi.contains("<Leading type=\"unit\">16.67</Leading>"), hindi);
+        assertTrue(hindi.contains("PointSize=\"12.5\"") && hindi.contains("<Leading type=\"unit\">20</Leading>"), hindi);
         String hindi3 = cellsContaining(xml, "03.\t").stream().filter(c -> c.contains("नमूना")).findFirst().orElseThrow();
         assertTrue(hindi3.contains("PointSize=\"14\""), "Q03's own Hindi size: " + hindi3);
         String english3 = cellsContaining(xml, "03.\t").stream().filter(c -> c.contains("Sample stem")).findFirst().orElseThrow();
@@ -200,5 +228,58 @@ class IdmlFormatTest {
         String out = stories(new JumblingIdmlAssemblyService().assemble(paper, copy, 0, 0));
         String q1 = cellsContaining(out, "01.\tSample stem 02").get(0);
         assertTrue(q1.contains("<Content>(A)\tOption B</Content>") && q1.contains("PointSize=\"10.5\"") && q1.contains("SpaceAfter=\"2.5\""), q1);
+    }
+
+    @Test
+    void optionsAlignClearOfNumberingColumnAndEqualizeBilingualHeight() throws IOException {
+        var longEnStemLongOptA = new IdmlTemplateGenerator.Question(
+                "18",
+                "In 1901, Curzon constituted a Commission for irrigation reforms. Who was its chairman?",
+                List.of("Due to the company buying it by paying a bribe.", "Moncrieff", "Kitchener", "Alexander"),
+                "कर्जन ने 1901 में सिंचाई सुधार आयोग बनाया।",
+                List.of("रिश्वत", "मोनक्रीफ", "किचनर", "अलेक्जेण्डर"),
+                false
+        );
+        byte[] idml = generator.generate(List.of(longEnStemLongOptA), IdmlTemplateGenerator.Language.BILINGUAL,
+                IdmlTemplateGenerator.RowFormat.ONE_ROW, IdmlTemplateGenerator.Columns.ONE_COLUMN,
+                List.of(1), 0, "t", "S.pdf", null, IdmlFormat.standard(15), null, null);
+        String xml = stories(idml);
+        List<String> cells = cellsContaining(xml, "18.\t");
+        assertEquals(2, cells.size());
+        String enCell = cells.get(0);
+        String hiCell = cells.get(1);
+        // Options sit at LeftIndent="44" FirstLineIndent="-20" (label at 24pt, clear of 0..24pt question number column).
+        assertTrue(enCell.contains("LeftIndent=\"44\" FirstLineIndent=\"-20\""), enCell);
+        assertTrue(hiCell.contains("LeftIndent=\"44\" FirstLineIndent=\"-20\""), hiCell);
+        // Shorter Hindi cell balances 60 pt height difference evenly across stem->(A) and the 3 option gaps (+15 pt each)
+        // and justifies vertically so no empty space is left below the shorter Hindi stem or at the bottom.
+        assertTrue(hiCell.contains("VerticalJustification=\"JustifyAlign\""), hiCell);
+        assertTrue(hiCell.contains("FirstLineIndent=\"-24\" SpaceAfter=\"16\""), "Hindi stem gets 1 + 15 pt: " + hiCell);
+        assertTrue(hiCell.contains("SpaceAfter=\"15\""), "Hindi option gaps get 15 pt each: " + hiCell);
+
+        // Jumbling option reordering still works cleanly on the balanced options paragraph.
+        JumblingRunCopy copy = new JumblingRunCopy();
+        copy.setCopyIndex(1);
+        copy.setPageOrder(List.of(1));
+        copy.setQuestionOrder(List.of("18"));
+        copy.setOptionOrder(List.of("B,A,C,D"));
+        String jumbled = stories(new JumblingIdmlAssemblyService().assemble(idml, copy, 0, 0));
+        String jumbledHi = cellsContaining(jumbled, "मोनक्रीफ").stream().findFirst().orElseThrow();
+        assertTrue(jumbledHi.contains("<Content>(A)\tमोनक्रीफ</Content>"), jumbledHi);
+        assertTrue(jumbledHi.contains("<Content>(B)\tरिश्वत</Content>"), jumbledHi);
+    }
+
+    @Test
+    void bilingualDefaultHindiFontSizeIsEnglishPlusThreePoints() throws IOException {
+        assertEquals(15.0, IdmlExportService.defaultHindiFontSize(12.0));
+        assertEquals(14.0, IdmlExportService.defaultHindiFontSize(11.0));
+        assertEquals(21.0, IdmlExportService.defaultHindiFontSize(18.0));
+
+        IdmlFormat f = new IdmlFormat(12.0, null, null, null, Map.of(), IdmlExportService.defaultHindiFontSize(12.0));
+        String xml = stories(bilingual(IdmlTemplateGenerator.RowFormat.TWO_ROW, f));
+        String english = cellsContaining(xml, "01.\t").stream().filter(c -> c.contains("Sample stem")).findFirst().orElseThrow();
+        String hindi = cellsContaining(xml, "01.\t").stream().filter(c -> c.contains("नमूना")).findFirst().orElseThrow();
+        assertTrue(english.contains("PointSize=\"12\""), english);
+        assertTrue(hindi.contains("PointSize=\"15\""), hindi);
     }
 }

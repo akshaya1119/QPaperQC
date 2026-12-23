@@ -63,6 +63,9 @@ class IdmlTemplateGeneratorTest {
         long spreadCount = entries.keySet().stream().filter(k -> k.startsWith("Spreads/Spread_")).count();
         assertEquals(1, spreadCount);
 
+        // Every Spread and Story referenced in designmap.xml must exist in the package (and stale donor Story_u12c must be gone).
+        assertDesignmapReferencesExist(designmap, entries);
+
         // Table row layout: Q1 (no image) = stem+options = 2 rows, Q2 (image) = stem+image+options
         // = 3 rows, Q3 = 2, Q4 = 3 -> 10 rows total, and both columns of each image row must be
         // present (the actual bug this session's real-round-trip testing caught and fixed).
@@ -109,6 +112,7 @@ class IdmlTemplateGeneratorTest {
         assertEquals(3, spreadCount);
 
         String designmap = new String(entries.get("designmap.xml"));
+        assertDesignmapReferencesExist(designmap, entries);
         Matcher sectionMatcher = Pattern.compile("<Section Self=\"ub5\"[^>]*/?>").matcher(designmap);
         assertTrue(sectionMatcher.find());
         assertTrue(sectionMatcher.group(0).contains("Length=\"3\""));
@@ -145,6 +149,17 @@ class IdmlTemplateGeneratorTest {
                 List.of("विकल्प A", "विकल्प B", "विकल्प C", "विकल्प D"),
                 hasImage
         );
+    }
+
+    private static void assertDesignmapReferencesExist(String designmap, Map<String, byte[]> entries) {
+        Matcher refMatcher = Pattern.compile("<idPkg:(?:Spread|Story) src=\"([^\"]*)\"").matcher(designmap);
+        int count = 0;
+        while (refMatcher.find()) {
+            String src = refMatcher.group(1);
+            assertTrue(entries.containsKey(src), "designmap.xml references missing component: " + src);
+            count++;
+        }
+        assertTrue(count > 0, "designmap.xml should reference generated Spread/Story files");
     }
 
     private static Map<String, byte[]> unzip(byte[] zipBytes) throws IOException {
@@ -191,5 +206,25 @@ class IdmlTemplateGeneratorTest {
             idx += needle.length();
         }
         return count;
+    }
+
+    @Test
+    void roughWorkPagesFourSplitsTwoFrontAndTwoBack() throws IOException {
+        List<IdmlTemplateGenerator.Question> questions = List.of(
+                question("01", false), question("02", false), question("03", false), question("04", false)
+        );
+
+        byte[] idml = generator.generate(questions, IdmlTemplateGenerator.Language.SINGLE,
+                IdmlTemplateGenerator.RowFormat.ONE_ROW, 2, 4, "txn-4rw", "Sample Manuscript.pdf");
+
+        Map<String, byte[]> entries = unzip(idml);
+        long spreadCount = entries.keySet().stream().filter(k -> k.startsWith("Spreads/Spread_")).count();
+        assertEquals(6, spreadCount, "2 front + 2 content + 2 back = 6 pages");
+
+        IdmlPackageReader.ParsedPackage parsed = new IdmlPackageReader().parse(idml);
+        assertEquals(6, parsed.actualPageCount());
+        assertEquals(2, parsed.contentPages().size());
+        assertEquals(2, parsed.contentPages().get(0).pageIndex(), "questions start on page 3 (0-based index 2)");
+        assertEquals(3, parsed.contentPages().get(1).pageIndex());
     }
 }

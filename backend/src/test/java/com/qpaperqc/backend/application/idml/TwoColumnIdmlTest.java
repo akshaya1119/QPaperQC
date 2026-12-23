@@ -164,7 +164,7 @@ class TwoColumnIdmlTest {
 
     @Test
     void aFullWidthBoxNudgedRightIsNotARightColumnBox() {
-        double fullWidth = IdmlTemplateGenerator.PAGE_WIDTH - 2 * IdmlTemplateGenerator.MARGIN;
+        double fullWidth = IdmlTemplateGenerator.FRAME_WIDTH;
         assertFalse(IdmlTemplateGenerator.inRightColumn(LEFT + 30, 0, fullWidth), "nudged one-column box");
         assertTrue(IdmlTemplateGenerator.inRightColumn(RIGHT, 0, (fullWidth - 18) / 2), "real right-column box");
     }
@@ -258,5 +258,79 @@ class TwoColumnIdmlTest {
         copy.setOptionOrder(List.of());
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> assembly.assemble(paper, copy, 0, 0));
         assertTrue(ex.getMessage().contains("two columns"), ex.getMessage());
+    }
+
+    @Test
+    void export_equalColumnCountsExceedingPairedCapacityStayUnpairedWithoutOverflow() throws IOException {
+        // Left: [240, 240, 175] = 655 <= 671.81; Right: [175, 155, 220] = 550 <= 671.81
+        // Paired sum: 240 + 240 + 220 = 700 > 671.81 -> must stay unpaired with default MinimumHeight=32.
+        List<Double> heights = List.of(240.0, 240.0, 175.0, 175.0, 155.0, 220.0);
+        byte[] paper = generator.generate(questions(6), IdmlTemplateGenerator.Language.SINGLE,
+                IdmlTemplateGenerator.RowFormat.ONE_ROW, IdmlTemplateGenerator.Columns.TWO_COLUMN,
+                List.of(6), 0, "txn-unpaired", "Sample.pdf", null, 12, heights);
+        Map<String, byte[]> files = unzip(paper);
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            if (!e.getKey().startsWith("Stories/Story_qst")) {
+                continue;
+            }
+            String xml = new String(e.getValue(), StandardCharsets.UTF_8);
+            Matcher mh = Pattern.compile("MinimumHeight=\"([0-9.]+)\"").matcher(xml);
+            double sumMin = 0;
+            while (mh.find()) {
+                sumMin += Double.parseDouble(mh.group(1));
+            }
+            assertTrue(sumMin <= IdmlPagePlanner.CAPACITY, "table MinimumHeight sum must not overflow page: " + sumMin);
+            Matcher optBlock = Pattern.compile("<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/English\"[^>]*>(.*?)</ParagraphStyleRange>", Pattern.DOTALL).matcher(xml);
+            while (optBlock.find()) {
+                assertFalse(optBlock.group(1).contains("PointSize=\"3\""), "options must not end with trailing 3pt Br");
+            }
+        }
+    }
+
+    @Test
+    void export_wideQuestionLabelsAlignTabStopsWithoutHyphenationOrJustification() throws IOException {
+        List<IdmlTemplateGenerator.Question> prefixed = List.of(
+                new IdmlTemplateGenerator.Question("Q-61", "Which elementary particle mediates the strong nuclear force?",
+                        List.of("Photon", "W boson", "Gluon", "Graviton"), null, null, false),
+                new IdmlTemplateGenerator.Question("Q-100", "What is the mass energy equivalence formula?",
+                        List.of("E = mc^2", "E = m^2c", "E = 1/2 mc^2", "E = mc"), null, null, false)
+        );
+        byte[] paper = generator.generate(prefixed, IdmlTemplateGenerator.Language.SINGLE,
+                IdmlTemplateGenerator.RowFormat.ONE_ROW, IdmlTemplateGenerator.Columns.TWO_COLUMN,
+                List.of(2), 0, "txn-prefixed", "Prefixed.pdf", null, 12, List.of(120.0, 120.0));
+        Map<String, byte[]> files = unzip(paper);
+        String stylesXml = new String(files.get("Resources/Styles.xml"), StandardCharsets.UTF_8);
+
+        Matcher numberStyle = Pattern.compile("<ParagraphStyle Self=\"ParagraphStyle/number\"([^>]*)>(.*?)</ParagraphStyle>", Pattern.DOTALL).matcher(stylesXml);
+        assertTrue(numberStyle.find(), "ParagraphStyle/number missing");
+        assertTrue(numberStyle.group(1).contains("LeftIndent=\"38\""), numberStyle.group(1));
+        assertTrue(numberStyle.group(1).contains("FirstLineIndent=\"-38\""), numberStyle.group(1));
+        assertTrue(numberStyle.group(1).contains("Justification=\"LeftAlign\""), numberStyle.group(1));
+        assertTrue(numberStyle.group(1).contains("Hyphenation=\"false\""), numberStyle.group(1));
+        assertFalse(numberStyle.group(2).contains("<Position type=\"unit\">27</Position>"), "stale 27pt tab stop");
+        assertFalse(numberStyle.group(2).contains("<Position type=\"unit\">54</Position>"), "stale 54pt fallback stop");
+        assertTrue(numberStyle.group(2).contains("<Position type=\"unit\">38</Position>"), numberStyle.group(2));
+
+        Matcher englishStyle = Pattern.compile("<ParagraphStyle Self=\"ParagraphStyle/English\"([^>]*)>(.*?)</ParagraphStyle>", Pattern.DOTALL).matcher(stylesXml);
+        assertTrue(englishStyle.find(), "ParagraphStyle/English missing");
+        assertTrue(englishStyle.group(1).contains("LeftIndent=\"58\""), englishStyle.group(1));
+        assertTrue(englishStyle.group(1).contains("FirstLineIndent=\"-20\""), englishStyle.group(1));
+        assertTrue(englishStyle.group(1).contains("Justification=\"LeftAlign\""), englishStyle.group(1));
+        assertTrue(englishStyle.group(1).contains("Hyphenation=\"false\""), englishStyle.group(1));
+        assertTrue(englishStyle.group(2).contains("<Position type=\"unit\">58</Position>"), englishStyle.group(2));
+
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            if (!e.getKey().startsWith("Stories/Story_qst")) {
+                continue;
+            }
+            String xml = new String(e.getValue(), StandardCharsets.UTF_8);
+            if (!xml.contains("ParagraphStyle/number")) {
+                continue;
+            }
+            assertTrue(xml.contains("LeftIndent=\"38\" FirstLineIndent=\"-38\""), xml);
+            assertTrue(xml.contains("LeftIndent=\"58\" FirstLineIndent=\"-20\""), xml);
+            assertTrue(xml.contains("Hyphenation=\"false\""), xml);
+            assertTrue(xml.contains("Justification=\"LeftAlign\""), xml);
+        }
     }
 }

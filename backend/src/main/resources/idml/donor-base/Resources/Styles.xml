@@ -132,23 +132,17 @@
 				<AppliedFont type="string">Verdana</AppliedFont>
 			</Properties>
 		</ParagraphStyle>
-		<ParagraphStyle Self="ParagraphStyle/English" Name="English" Imported="false" NextStyle="ParagraphStyle/English" SplitDocument="false" EmitCss="true" StyleUniqueId="99b6d98b-bfa3-44c8-9f72-efa53a10c442" IncludeClass="true" ExtendedKeyboardShortcut="0 0 0" EpubAriaRole="" EmptyNestedStyles="true" EmptyLineStyles="true" EmptyGrepStyles="true" KeyboardShortcut="0 0" FontStyle="Regular" PointSize="11" Composer="HL Composer" LeftIndent="27" FirstLineIndent="-27" Justification="LeftJustified">
+		<ParagraphStyle Self="ParagraphStyle/English" Name="English" Imported="false" NextStyle="ParagraphStyle/English" SplitDocument="false" EmitCss="true" StyleUniqueId="99b6d98b-bfa3-44c8-9f72-efa53a10c442" IncludeClass="true" ExtendedKeyboardShortcut="0 0 0" EpubAriaRole="" EmptyNestedStyles="true" EmptyLineStyles="true" EmptyGrepStyles="true" KeyboardShortcut="0 0" FontStyle="Regular" PointSize="11" Composer="HL Composer" LeftIndent="44" FirstLineIndent="-20" Justification="LeftJustified">
 			<Properties>
 				<BasedOn type="string">$ID/[No paragraph style]</BasedOn>
 				<PreviewColor type="enumeration">Nothing</PreviewColor>
-				<Leading type="unit">16</Leading>
+				<Leading type="unit">20</Leading>
 				<TabList type="list">
 					<ListItem type="record">
 						<Alignment type="enumeration">LeftAlign</Alignment>
 						<AlignmentCharacter type="string">.</AlignmentCharacter>
 						<Leader type="string"></Leader>
-						<Position type="unit">27</Position>
-					</ListItem>
-					<ListItem type="record">
-						<Alignment type="enumeration">LeftAlign</Alignment>
-						<AlignmentCharacter type="string">.</AlignmentCharacter>
-						<Leader type="string"></Leader>
-						<Position type="unit">54</Position>
+						<Position type="unit">44</Position>
 					</ListItem>
 				</TabList>
 				<AppliedFont type="string">Adobe Devanagari</AppliedFont>
@@ -190,23 +184,17 @@
 				<AppliedFont type="string">Kruti Dev 010</AppliedFont>
 			</Properties>
 		</ParagraphStyle>
-		<ParagraphStyle Self="ParagraphStyle/Option Hindi Style" Name="Option Hindi Style" Imported="false" NextStyle="ParagraphStyle/Option Hindi Style" SplitDocument="false" EmitCss="true" StyleUniqueId="6e79d508-f8ca-4e8d-bfa0-b3661f9d873f" IncludeClass="true" ExtendedKeyboardShortcut="0 0 0" EpubAriaRole="" EmptyNestedStyles="true" EmptyLineStyles="true" EmptyGrepStyles="true" KeyboardShortcut="0 0" FontStyle="Regular" PointSize="11" Composer="HL Composer" LeftIndent="53" FirstLineIndent="-53" Justification="LeftJustified">
+		<ParagraphStyle Self="ParagraphStyle/Option Hindi Style" Name="Option Hindi Style" Imported="false" NextStyle="ParagraphStyle/Option Hindi Style" SplitDocument="false" EmitCss="true" StyleUniqueId="6e79d508-f8ca-4e8d-bfa0-b3661f9d873f" IncludeClass="true" ExtendedKeyboardShortcut="0 0 0" EpubAriaRole="" EmptyNestedStyles="true" EmptyLineStyles="true" EmptyGrepStyles="true" KeyboardShortcut="0 0" FontStyle="Regular" PointSize="11" Composer="HL Composer" LeftIndent="44" FirstLineIndent="-20" Justification="LeftJustified">
 			<Properties>
 				<BasedOn type="string">$ID/[No paragraph style]</BasedOn>
 				<PreviewColor type="enumeration">Nothing</PreviewColor>
-				<Leading type="unit">16</Leading>
+				<Leading type="unit">20</Leading>
 				<TabList type="list">
 					<ListItem type="record">
 						<Alignment type="enumeration">LeftAlign</Alignment>
 						<AlignmentCharacter type="string">.</AlignmentCharacter>
 						<Leader type="string"></Leader>
-						<Position type="unit">27</Position>
-					</ListItem>
-					<ListItem type="record">
-						<Alignment type="enumeration">LeftAlign</Alignment>
-						<AlignmentCharacter type="string">.</AlignmentCharacter>
-						<Leader type="string"></Leader>
-						<Position type="unit">54</Position>
+						<Position type="unit">44</Position>
 					</ListItem>
 				</TabList>
 				<AppliedFont type="string">Adobe Devanagari</AppliedFont>
@@ -216,7 +204,7 @@
 			<Properties>
 				<BasedOn type="string">$ID/[No paragraph style]</BasedOn>
 				<PreviewColor type="enumeration">Nothing</PreviewColor>
-				<Leading type="unit">16</Leading>
+				<Leading type="unit">20</Leading>
 				<TabList type="list">
 					<ListItem type="record">
 						<Alignment type="enumeration">LeftAlign</Alignment>
@@ -239,7 +227,7 @@
 			<Properties>
 				<BasedOn type="object">ParagraphStyle/number</BasedOn>
 				<PreviewColor type="enumeration">Nothing</PreviewColor>
-				<Leading type="unit">16</Leading>
+				<Leading type="unit">20</Leading>
 				<AppliedFont type="string">Adobe Devanagari</AppliedFont>
 			</Properties>
 		</ParagraphStyle>

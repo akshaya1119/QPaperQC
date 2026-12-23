@@ -43,6 +43,8 @@ public class IdmlExportController {
         Double fontSize = request != null ? request.fontSize() : null;
         byte[] idmlBytes = idmlExportService.export(transactionId, rowFormat, fontSize,
                 request != null ? request.columns() : null, request != null ? request.format() : null,
+                request != null ? request.targetPages() : null,
+                request != null ? request.resolvedLayout() : null,
                 authentication != null ? authentication.getName() : null);
 
         String filename = transactionId + ".idml";
@@ -59,7 +61,7 @@ public class IdmlExportController {
                                                      @RequestBody(required = false) IdmlExportRequest request) {
         return idmlExportService.checkLayout(transactionId, request != null ? request.rowFormat() : null,
                 request != null ? request.fontSize() : null, request != null ? request.columns() : null,
-                request != null ? request.format() : null);
+                request != null ? request.format() : null, request != null ? request.targetPages() : null);
     }
 
     /** The live preview's data for the settings on the screen — nothing is generated or saved. */
@@ -68,7 +70,18 @@ public class IdmlExportController {
                                                  @RequestBody(required = false) IdmlExportRequest request) {
         return idmlExportService.preview(transactionId, request != null ? request.rowFormat() : null,
                 request != null ? request.fontSize() : null, request != null ? request.columns() : null,
-                request != null ? request.format() : null);
+                request != null ? request.format() : null, request != null ? request.targetPages() : null);
+    }
+
+    /** Swaps tall questions on overflowing pages with shorter questions on pages with spare space. */
+    @PostMapping("/{transactionId}/export-idml/rebalance")
+    public IdmlExportService.RebalanceResult rebalance(@PathVariable String transactionId,
+                                                       @RequestBody(required = false) IdmlExportRequest request,
+                                                       org.springframework.security.core.Authentication authentication) {
+        return idmlExportService.rebalanceQuestions(transactionId, request != null ? request.rowFormat() : null,
+                request != null ? request.fontSize() : null, request != null ? request.columns() : null,
+                request != null ? request.format() : null, request != null ? request.targetPages() : null,
+                authentication != null ? authentication.getName() : null);
     }
 
     /** Export to IDML's formatting: the paper's settings as last exported, and each question with its own. */

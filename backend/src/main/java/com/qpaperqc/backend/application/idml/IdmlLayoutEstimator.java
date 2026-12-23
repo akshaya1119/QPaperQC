@@ -31,18 +31,27 @@ final class IdmlLayoutEstimator {
     private static final double OPTION_CHARS_OTHER = 61;
     private static final double STEM_LINE = 17.27;
     private static final double OPTION_LINE = 16;
-    private static final double STEM_ROW_OVERHEAD = 20.2;
-    private static final double OPTION_ROW_OVERHEAD = 20.6;
+    private static final double STEM_ROW_OVERHEAD = 13.5;
+    private static final double OPTION_ROW_OVERHEAD = 12.5;
     private static final double HEADING_LINE = 15;
     private static final double HEADING_ROW_OVERHEAD = 11;
     private static final double EMPTY_HEADING_ROW = 1;
     private static final double IMAGE_ROW = 44;
 
-    /** A single-language question box (504 pt, no insets) against a bilingual column's text (243 pt less
-     * 6 pt insets each side = 231 pt). */
-    private static final double SINGLE_WIDTH_FACTOR = 504.0 / 231.0;
-    /** A two-column single-language box is as wide as a bilingual column, without its cell insets. */
-    private static final double TWO_COLUMN_WIDTH_FACTOR = 1.05;
+    /** A single-language question box (481.9 pt on A4, no insets) against the measured 231 pt column. */
+    private static final double SINGLE_WIDTH_FACTOR = IdmlTemplateGenerator.FRAME_WIDTH / 231.0;
+    /** An A4 bilingual / two-column table column (231.95 pt less 6 pt insets each side = 219.95 pt) against 231 pt. */
+    private static final double TABLE_WIDTH_FACTOR = (IdmlTemplateGenerator.TWO_COLUMN_WIDTH - 12.0) / 231.0;
+    /** Options are indented by 24 pt to stay clear of the question-numbering column (LeftIndent 44 vs 20). */
+    private static final double OPTION_WIDTH_SCALE_TABLE =
+            (IdmlTemplateGenerator.TWO_COLUMN_WIDTH - 12.0 - 44.0) / (IdmlTemplateGenerator.TWO_COLUMN_WIDTH - 12.0 - 20.0);
+    private static final double OPTION_WIDTH_SCALE_SINGLE =
+            (IdmlTemplateGenerator.FRAME_WIDTH - 44.0) / (IdmlTemplateGenerator.FRAME_WIDTH - 20.0);
+
+    /** Extra SpaceAfter (points) added evenly across internal gaps of the shorter language cell so English
+     * and Hindi share the same question height without leaving an empty gap. */
+    record BilingualBalance(double enGap, double hiGap) {
+    }
     /** A single-language box has no cell insets — only the two small paragraph-end lines. */
     private static final double SINGLE_BOX_OVERHEAD = 8;
     /** Spare room in every single-language box, in lines: InDesign shrinks a box that is too tall, but a
@@ -57,6 +66,18 @@ final class IdmlLayoutEstimator {
 
     private double scale() {
         return fontSize / DEFAULT_FONT_SIZE;
+    }
+
+    private double stemLineHeight() {
+        return Math.max(IdmlTemplateGenerator.MIN_LINE_SPACING, STEM_LINE * scale());
+    }
+
+    private double optionLineHeight() {
+        return Math.max(IdmlTemplateGenerator.MIN_LINE_SPACING, OPTION_LINE * scale());
+    }
+
+    private double headingLineHeight() {
+        return Math.max(IdmlTemplateGenerator.MIN_LINE_SPACING, HEADING_LINE * scale());
     }
 
     /** Height of one question as laid out: its heading (if the paper has the heading layout), text, image and options. */
@@ -83,42 +104,48 @@ final class IdmlLayoutEstimator {
                     IdmlTemplateGenerator.Columns.ONE_COLUMN, headingLayout, rowHeading);
         }
         if (language == IdmlTemplateGenerator.Language.SINGLE) {
-            double width = columns == IdmlTemplateGenerator.Columns.TWO_COLUMN ? TWO_COLUMN_WIDTH_FACTOR : SINGLE_WIDTH_FACTOR;
+            double width = SINGLE_WIDTH_FACTOR;
             // A single-language paper may be in Hindi/Marathi: Devanagari text is set (and wraps) like the
             // Hindi column of a bilingual paper.
             boolean devanagari = IdmlTemplateGenerator.hasDevanagari(q.stemEn(), q.optionsEn());
             double stemChars = devanagari ? STEM_CHARS_OTHER : STEM_CHARS_EN;
             double optionChars = devanagari ? OPTION_CHARS_OTHER : OPTION_CHARS_EN;
-            double h = SINGLE_BOX_OVERHEAD + SINGLE_BOX_SPARE_LINES * STEM_LINE * scale()
-                    + STEM_LINE * scale() * lines(stem(q.questionNumber(), q.stemEn()), stemChars * width)
-                    + OPTION_LINE * scale() * optionLines(q.optionsEn(), optionChars * width);
+            double h = SINGLE_BOX_OVERHEAD + SINGLE_BOX_SPARE_LINES * stemLineHeight()
+                    + stemLineHeight() * lines(stem(q.questionNumber(), q.stemEn()), stemChars * width)
+                    + optionLineHeight() * optionLines(q.optionsEn(), optionChars * width * OPTION_WIDTH_SCALE_SINGLE);
             if (q.hasImage()) {
                 h += IMAGE_ROW;
             }
             if (heading != null && heading.english() != null && !heading.english().isBlank()) {
-                h += 4 + HEADING_LINE * scale() * lines(heading.english(), STEM_CHARS_EN * width);
+                h += 4 + headingLineHeight() * lines(heading.english(), STEM_CHARS_EN * width);
             }
             return h;
         }
 
-        double stemLines = Math.max(lines(stem(q.questionNumber(), q.stemEn()), STEM_CHARS_EN),
-                lines(stem(q.questionNumber(), q.stemHi()), STEM_CHARS_OTHER));
-        double optionLines = Math.max(optionLines(q.optionsEn(), OPTION_CHARS_EN),
-                optionLines(q.optionsHi(), OPTION_CHARS_OTHER));
+        double enStemLines = lines(stem(q.questionNumber(), q.stemEn()), STEM_CHARS_EN * TABLE_WIDTH_FACTOR);
+        double hiStemLines = lines(stem(q.questionNumber(), q.stemHi()), STEM_CHARS_OTHER * TABLE_WIDTH_FACTOR);
+        double enOptLines = optionLines(q.optionsEn(), OPTION_CHARS_EN * TABLE_WIDTH_FACTOR * OPTION_WIDTH_SCALE_TABLE);
+        double hiOptLines = optionLines(q.optionsHi(), OPTION_CHARS_OTHER * TABLE_WIDTH_FACTOR * OPTION_WIDTH_SCALE_TABLE);
         double h;
         if (rowFormat == IdmlTemplateGenerator.RowFormat.ONE_ROW && !q.hasImage()) {
-            h = OPTION_ROW_OVERHEAD + 3 + STEM_LINE * scale() * stemLines + OPTION_LINE * scale() * optionLines;
+            double totalLines = Math.max(enStemLines + enOptLines, hiStemLines + hiOptLines);
+            double stemLines = Math.max(enStemLines, hiStemLines);
+            double optionLines = Math.max(0, totalLines - stemLines);
+            h = OPTION_ROW_OVERHEAD + 3 + stemLineHeight() * Math.min(stemLines, totalLines) + optionLineHeight() * optionLines;
         } else {
-            h = STEM_ROW_OVERHEAD + STEM_LINE * scale() * stemLines
-                    + OPTION_ROW_OVERHEAD + OPTION_LINE * scale() * optionLines
+            double stemLines = Math.max(enStemLines, hiStemLines);
+            double optionLines = Math.max(enOptLines, hiOptLines);
+            h = STEM_ROW_OVERHEAD + stemLineHeight() * stemLines
+                    + OPTION_ROW_OVERHEAD + optionLineHeight() * optionLines
                     + (q.hasImage() ? IMAGE_ROW : 0);
         }
         if (headingLayout) {
             boolean filled = heading != null && ((heading.english() != null && !heading.english().isBlank())
                     || (heading.other() != null && !heading.other().isBlank()));
             h += filled
-                    ? HEADING_ROW_OVERHEAD + HEADING_LINE * scale() * Math.max(
-                            lines(heading.english(), STEM_CHARS_EN), lines(heading.other(), STEM_CHARS_OTHER))
+                    ? HEADING_ROW_OVERHEAD + headingLineHeight() * Math.max(
+                            lines(heading.english(), STEM_CHARS_EN * TABLE_WIDTH_FACTOR),
+                            lines(heading.other(), STEM_CHARS_OTHER * TABLE_WIDTH_FACTOR))
                     : EMPTY_HEADING_ROW;
         }
         return h;
@@ -144,13 +171,17 @@ final class IdmlLayoutEstimator {
         if (afterQuestion != null) {
             delta += afterQuestion - (separateRows ? 13 : 1);
         }
-        int options = Math.max(q.optionsEn() == null ? 0 : q.optionsEn().size(), q.optionsHi() == null ? 0 : q.optionsHi().size());
-        delta += format.between() * Math.max(0, options - 1);
+        int options = optionCount(q);
+        delta += format.between(number) * Math.max(0, options - 1);
         Double afterOptions = format.spaceAfterOptions(number);
         if (afterOptions != null) {
             delta += table ? afterOptions - 6 : Math.max(0, afterOptions - IdmlTemplateGenerator.SINGLE_BOX_GAP);
         }
         return Math.max(1, base + delta);
+    }
+
+    static int optionCount(IdmlTemplateGenerator.Question q) {
+        return Math.max(q.optionsEn() == null ? 0 : q.optionsEn().size(), q.optionsHi() == null ? 0 : q.optionsHi().size());
     }
 
     /**
@@ -163,17 +194,57 @@ final class IdmlLayoutEstimator {
                                   double englishSize, double otherSize) {
         IdmlLayoutEstimator en = new IdmlLayoutEstimator(englishSize);
         IdmlLayoutEstimator hi = new IdmlLayoutEstimator(otherSize);
-        double stem = Math.max(STEM_LINE * en.scale() * en.lines(stem(q.questionNumber(), q.stemEn()), STEM_CHARS_EN),
-                STEM_LINE * hi.scale() * hi.lines(stem(q.questionNumber(), q.stemHi()), STEM_CHARS_OTHER));
-        double options = Math.max(OPTION_LINE * en.scale() * en.optionLines(q.optionsEn(), OPTION_CHARS_EN),
-                OPTION_LINE * hi.scale() * hi.optionLines(q.optionsHi(), OPTION_CHARS_OTHER));
+        double enStem = en.stemLineHeight() * en.lines(stem(q.questionNumber(), q.stemEn()), STEM_CHARS_EN * TABLE_WIDTH_FACTOR);
+        double hiStem = hi.stemLineHeight() * hi.lines(stem(q.questionNumber(), q.stemHi()), STEM_CHARS_OTHER * TABLE_WIDTH_FACTOR);
+        double enOpts = en.optionLineHeight() * en.optionLines(q.optionsEn(), OPTION_CHARS_EN * TABLE_WIDTH_FACTOR * OPTION_WIDTH_SCALE_TABLE);
+        double hiOpts = hi.optionLineHeight() * hi.optionLines(q.optionsHi(), OPTION_CHARS_OTHER * TABLE_WIDTH_FACTOR * OPTION_WIDTH_SCALE_TABLE);
         double h = rowFormat == IdmlTemplateGenerator.RowFormat.ONE_ROW && !q.hasImage()
-                ? OPTION_ROW_OVERHEAD + 3 + stem + options
-                : STEM_ROW_OVERHEAD + stem + OPTION_ROW_OVERHEAD + options + (q.hasImage() ? IMAGE_ROW : 0);
+                ? OPTION_ROW_OVERHEAD + 3 + Math.max(enStem + enOpts, hiStem + hiOpts)
+                : STEM_ROW_OVERHEAD + Math.max(enStem, hiStem) + OPTION_ROW_OVERHEAD + Math.max(enOpts, hiOpts)
+                        + (q.hasImage() ? IMAGE_ROW : 0);
         // The heading row (paper size) as height() counts it.
         double withHeading = en.height(q, IdmlTemplateGenerator.Language.BILINGUAL, rowFormat, headingLayout, heading);
         double without = en.height(q, IdmlTemplateGenerator.Language.BILINGUAL, rowFormat, false, null);
         return h + (withHeading - without);
+    }
+
+    /**
+     * Computes even per-gap spacing additions (points) so the shorter language column expands smoothly
+     * across stem→options and between options to match the taller column without leaving empty space.
+     */
+    static BilingualBalance bilingualBalance(IdmlTemplateGenerator.Question q, double englishSize, double otherSize,
+                                             boolean mergedCell) {
+        IdmlLayoutEstimator en = new IdmlLayoutEstimator(englishSize);
+        IdmlLayoutEstimator hi = new IdmlLayoutEstimator(otherSize);
+        double enLead = IdmlTemplateGenerator.lineSpacing(englishSize);
+        double hiLead = IdmlTemplateGenerator.lineSpacing(otherSize);
+        double enOptsH = enLead * en.optionLines(q.optionsEn(), OPTION_CHARS_EN * TABLE_WIDTH_FACTOR * OPTION_WIDTH_SCALE_TABLE);
+        double hiOptsH = hiLead * hi.optionLines(q.optionsHi(), OPTION_CHARS_OTHER * TABLE_WIDTH_FACTOR * OPTION_WIDTH_SCALE_TABLE);
+        int optCount = optionCount(q);
+
+        if (mergedCell) {
+            double enTotal = enLead * en.lines(stem(q.questionNumber(), q.stemEn()), STEM_CHARS_EN * TABLE_WIDTH_FACTOR) + enOptsH;
+            double hiTotal = hiLead * hi.lines(stem(q.questionNumber(), q.stemHi()), STEM_CHARS_OTHER * TABLE_WIDTH_FACTOR) + hiOptsH;
+            double maxTotal = Math.max(enTotal, hiTotal);
+            int gaps = Math.max(1, optCount); // 1 stem->option gap + (optCount - 1) inter-option gaps
+            double enGap = maxTotal > enTotal + 0.01 ? round2((maxTotal - enTotal) / gaps) : 0.0;
+            double hiGap = maxTotal > hiTotal + 0.01 ? round2((maxTotal - hiTotal) / gaps) : 0.0;
+            return new BilingualBalance(enGap, hiGap);
+        }
+
+        double maxOpts = Math.max(enOptsH, hiOptsH);
+        int gaps = Math.max(1, optCount - 1);
+        double enGap = maxOpts > enOptsH + 0.01 ? round2((maxOpts - enOptsH) / gaps) : 0.0;
+        double hiGap = maxOpts > hiOptsH + 0.01 ? round2((maxOpts - hiOptsH) / gaps) : 0.0;
+        return new BilingualBalance(enGap, hiGap);
+    }
+
+    private static double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
+    }
+
+    private double singleOptionLines(int index, String text, double charsPerLineAt12) {
+        return lines("(" + (char) ('A' + index) + ")\t" + text, charsPerLineAt12);
     }
 
     private static String stem(String number, String text) {
@@ -186,7 +257,7 @@ final class IdmlLayoutEstimator {
         }
         double total = 0;
         for (int i = 0; i < options.size(); i++) {
-            total += lines("(" + (char) ('A' + i) + ")\t" + options.get(i), charsPerLineAt12);
+            total += singleOptionLines(i, options.get(i), charsPerLineAt12);
         }
         return total;
     }

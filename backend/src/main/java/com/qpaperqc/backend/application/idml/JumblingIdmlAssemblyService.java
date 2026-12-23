@@ -487,13 +487,13 @@ public class JumblingIdmlAssemblyService {
         }
         originalSlots.sort(java.util.Comparator.comparingDouble(FrameBox::top));
         double nextTop = originalSlots.isEmpty()
-                ? IdmlTemplateGenerator.PAGE_TY + IdmlTemplateGenerator.MARGIN : originalSlots.get(0).top();
+                ? IdmlTemplateGenerator.PAGE_TY + IdmlTemplateGenerator.MARGIN_TOP : originalSlots.get(0).top();
         // A two-column page (single-language papers): the new order goes down the left column, then
         // down the right, each column starting where the page's first box did.
         boolean twoColumns = originalSlots.stream().anyMatch(FrameBox::right);
         double columnTop = nextTop;
         double leftEdge = originalSlots.stream().filter(b -> !b.right()).mapToDouble(FrameBox::left).min()
-                .orElse(IdmlTemplateGenerator.PAGE_TX + IdmlTemplateGenerator.MARGIN);
+                .orElse(IdmlTemplateGenerator.PAGE_TX + IdmlTemplateGenerator.MARGIN_LEFT);
         double rightEdge = originalSlots.stream().filter(FrameBox::right).mapToDouble(FrameBox::left).min()
                 .orElse(IdmlTemplateGenerator.RIGHT_COLUMN_X);
         boolean inRight = false;
@@ -706,10 +706,10 @@ public class JumblingIdmlAssemblyService {
         Map<String, List<RowMetric>> rowMetrics = new LinkedHashMap<>();
         boolean headings = false;
         double capacity;
-        double top = IdmlTemplateGenerator.PAGE_TY + IdmlTemplateGenerator.MARGIN;
+        double top = IdmlTemplateGenerator.PAGE_TY + IdmlTemplateGenerator.MARGIN_TOP;
         double gap = 0;
         boolean twoColumns = false;
-        double leftEdge = IdmlTemplateGenerator.PAGE_TX + IdmlTemplateGenerator.MARGIN;
+        double leftEdge = IdmlTemplateGenerator.PAGE_TX + IdmlTemplateGenerator.MARGIN_LEFT;
         double rightEdge = Double.MAX_VALUE;
         boolean anyBilingual = pages.stream().anyMatch(PageContent::bilingual);
         if (anyBilingual) {
@@ -730,7 +730,7 @@ public class JumblingIdmlAssemblyService {
             }
         } else {
             gap = IdmlTemplateGenerator.SINGLE_BOX_GAP;
-            double limit = IdmlTemplateGenerator.PAGE_TY + IdmlTemplateGenerator.PAGE_HEIGHT - IdmlTemplateGenerator.MARGIN;
+            double limit = IdmlTemplateGenerator.PAGE_TY + IdmlTemplateGenerator.PAGE_HEIGHT - IdmlTemplateGenerator.MARGIN_BOTTOM;
             double minTop = Double.MAX_VALUE;
             for (PageContent page : pages) {
                 SingleParsed parsed = parseSingle(page, files);
@@ -1295,6 +1295,10 @@ public class JumblingIdmlAssemblyService {
         if (!first.find()) {
             return fragment;
         }
+        String multiParagraph = reorderMultiParagraphOptions(fragment, first.start(), originalLetterOrderForNewSlots);
+        if (multiParagraph != null) {
+            return multiParagraph;
+        }
         int[] region = optionsRegion(fragment, first.start());
         List<OptionToken> tokens = tokenize(fragment.substring(region[0], region[1]));
 
@@ -1361,6 +1365,72 @@ public class JumblingIdmlAssemblyService {
 
     private static final Pattern OPTION_START = Pattern.compile("<Content>\\(([A-Za-z])\\)\\t", Pattern.DOTALL);
     private static final Pattern CSR_OPEN = Pattern.compile("<CharacterStyleRange\\b[^>]*>");
+    private static final Pattern PSR_BLOCK = Pattern.compile("<ParagraphStyleRange\\b[^>]*>.*?</ParagraphStyleRange>", Pattern.DOTALL);
+
+    /** When each option sits in its own {@code <ParagraphStyleRange>} (for per-option bilingual alignment),
+     * reorders those paragraph blocks directly and relabels their {@code (X)\t} prefixes; returns null
+     * when all options share one {@code <ParagraphStyleRange>}. */
+    private static String reorderMultiParagraphOptions(String fragment, int firstOptionStart,
+                                                       List<String> originalLetterOrderForNewSlots) {
+        int psrStart = fragment.lastIndexOf("<ParagraphStyleRange", firstOptionStart);
+        int psrEnd = psrStart < 0 ? -1 : fragment.indexOf("</ParagraphStyleRange>", firstOptionStart);
+        if (psrStart < 0 || psrEnd < 0) {
+            return null;
+        }
+        Matcher nextOpt = OPTION_START.matcher(fragment);
+        if (!nextOpt.find(psrEnd)) {
+            return null;
+        }
+        Matcher blocks = PSR_BLOCK.matcher(fragment);
+        Map<String, String> byLetter = new LinkedHashMap<>();
+        int regionStart = -1;
+        int regionEnd = -1;
+        while (blocks.find(regionEnd < 0 ? psrStart : regionEnd)) {
+            String block = blocks.group();
+            Matcher opt = OPTION_START.matcher(block);
+            if (!opt.find()) {
+                if (regionStart >= 0) {
+                    break;
+                }
+                continue;
+            }
+            if (regionStart < 0) {
+                regionStart = blocks.start();
+            }
+            regionEnd = blocks.end();
+            String letter = opt.group(1).toUpperCase(Locale.ROOT);
+            if (byLetter.containsKey(letter)) {
+                throw new IllegalStateException("Option (" + letter + ") appears twice — options can't be reordered safely");
+            }
+            byLetter.put(letter, block);
+        }
+        if (byLetter.size() <= 1) {
+            return null;
+        }
+        List<String> order = new ArrayList<>();
+        for (String letter : originalLetterOrderForNewSlots) {
+            String key = letter.toUpperCase(Locale.ROOT);
+            if (byLetter.containsKey(key) && !order.contains(key)) {
+                order.add(key);
+            }
+        }
+        for (String key : byLetter.keySet()) {
+            if (!order.contains(key)) {
+                order.add(key);
+            }
+        }
+        StringBuilder rebuilt = new StringBuilder();
+        for (int slot = 0; slot < order.size(); slot++) {
+            if (slot > 0) {
+                rebuilt.append("\n\t\t\t");
+            }
+            String block = byLetter.get(order.get(slot));
+            char newLabel = (char) ('A' + slot);
+            rebuilt.append(OPTION_START.matcher(block).replaceFirst(
+                    Matcher.quoteReplacement("<Content>(" + newLabel + ")\t")));
+        }
+        return fragment.substring(0, regionStart) + rebuilt + fragment.substring(regionEnd);
+    }
 
     /** One piece of an options paragraph, with the character style it sits in ({@code style} is the
      * opening {@code <CharacterStyleRange …>} tag plus its {@code <Properties>} block; empty when the

@@ -50,6 +50,26 @@
   box-shadow: inset 0 -1px 0 rgba(180, 35, 24, 0.5);
 }
 
+/* InDesign-style text area demarcation: magenta page margins & column guides + blue cell/box frames. */
+.idml-preview--guides .idml-page__text {
+  outline: 0.75pt solid #c026d3;
+  box-shadow: none;
+}
+
+.idml-guide-col {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  box-sizing: border-box;
+  border: 0.75pt solid rgba(192, 38, 211, 0.5);
+  pointer-events: none;
+}
+
+.idml-preview--guides .idml-cell,
+.idml-preview--guides .idml-box {
+  box-shadow: inset 0 0 0 0.6pt rgba(59, 130, 246, 0.65);
+}
+
 .idml-en {
   font-family: 'Minion Pro', 'Crimson Pro', 'Times New Roman', serif;
 }
@@ -70,6 +90,12 @@
   overflow-wrap: break-word;
 }
 
+.idml-cell--justify {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 .idml-box {
   position: absolute;
   left: 0;
@@ -79,25 +105,27 @@
 
 .idml-p {
   margin: 0;
+  text-align: left;
+  hyphens: none;
 }
 
-/* Hanging indents as in the file: the number / option letter, a tab, then the text. */
+/* Hanging indents matching IDML styles: question numbers occupy 0..stemIndent; text and options align cleanly. */
 .idml-stem {
   padding-left: 24pt;
   text-indent: -24pt;
 }
 
 .idml-option {
-  padding-left: 20pt;
+  padding-left: 44pt;
   text-indent: -20pt;
 }
 
-/* A label never breaks; one wider than the indent pushes the text along, as InDesign's tab does. */
+/* Fixed tab stop matching InDesign's single TabList stop so line 1 and wrapped lines share the exact left edge. */
 .idml-tab {
   display: inline-block;
   text-indent: 0;
   white-space: nowrap;
-  padding-right: 0.15em;
+  padding-right: 0;
   box-sizing: border-box;
 }
 
@@ -159,11 +187,16 @@
 }
 
 .export-idml-split__toolbar {
+  position: sticky;
+  top: -0.75rem;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
+  padding: 0.35rem 0;
   margin-bottom: 0.5rem;
+  background: var(--surface-2, #f4f4f4);
 }
 
 @media (max-width: 1100px) {

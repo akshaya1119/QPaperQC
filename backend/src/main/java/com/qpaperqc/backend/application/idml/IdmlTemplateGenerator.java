@@ -34,20 +34,31 @@ import java.util.zip.ZipOutputStream;
 @Component
 public class IdmlTemplateGenerator {
 
-    // Real, proven values read directly from Sociology.idml — not guessed. Package-visible (not
-    // private) because JumblingIdmlAssemblyService needs the exact same geometry to renumber real
-    // spreads after physically reordering pages — duplicating these would risk the two drifting apart.
-    static final double PAGE_WIDTH = 576;
-    static final double PAGE_HEIGHT = 720;
-    static final double MARGIN = 36;
-    private static final double FRAME_WIDTH = PAGE_WIDTH - 2 * MARGIN;
+    // A4 page specifications (21.0 x 29.7 cm), 3 cm top/bottom margins, 2 cm left/right margins,
+    // 18 pt column gutter, and 20 pt minimum intra-question line spacing.
+    static final double PAGE_WIDTH = 595.28;
+    static final double PAGE_HEIGHT = 841.89;
+    static final double MARGIN_TOP = 85.04;
+    static final double MARGIN_BOTTOM = 85.04;
+    static final double MARGIN_LEFT = 56.69;
+    static final double MARGIN_RIGHT = 56.69;
+    /** Horizontal margin alias kept for callers expecting symmetric left/right offset. */
+    static final double MARGIN = MARGIN_LEFT;
+    static final double FRAME_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+    static final double CONTENT_HEIGHT = PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM;
     static final double PAGE_TX = -PAGE_WIDTH / 2;
     static final double PAGE_TY = -PAGE_HEIGHT / 2;
     private static final String LAYER = "uba";
     private static final String MASTER = "ubb";
     static final double SPREAD_Y_GAP = 180;
-    private static final double COLUMN_GUTTER = 18;
+    static final double COLUMN_GUTTER = 18;
     private static final int FONT_SIZE = 12;
+    /** Minimum intra-question line spacing (leading) in points, enforced globally across pages. */
+    static final double MIN_LINE_SPACING = 20.0;
+
+    static double lineSpacing(double fontSize) {
+        return Math.max(MIN_LINE_SPACING, 16.0 * fontSize / FONT_SIZE);
+    }
     /** English text is set in Minion Pro — it has the superscript/subscript digits, Greek letters and
      * accent marks question papers use, which the template's Adobe Devanagari lacks. Hindi/Marathi
      * text stays in Adobe Devanagari (Minion Pro has no Devanagari). */
@@ -91,11 +102,11 @@ public class IdmlTemplateGenerator {
     public enum Columns { ONE_COLUMN, TWO_COLUMN }
 
     /** Width of each question column in the two-column layout — the same as a bilingual language column. */
-    static final double TWO_COLUMN_WIDTH = (PAGE_WIDTH - 2 * MARGIN - 18) / 2;
+    static final double TWO_COLUMN_WIDTH = (FRAME_WIDTH - COLUMN_GUTTER) / 2;
     /** Left edge of the right-hand column. */
-    static final double RIGHT_COLUMN_X = PAGE_TX + MARGIN + TWO_COLUMN_WIDTH + 18;
+    static final double RIGHT_COLUMN_X = PAGE_TX + MARGIN_LEFT + TWO_COLUMN_WIDTH + COLUMN_GUTTER;
     /** Bottom of a content page's usable area. */
-    static final double CONTENT_BOTTOM = PAGE_TY + PAGE_HEIGHT - MARGIN;
+    static final double CONTENT_BOTTOM = PAGE_TY + PAGE_HEIGHT - MARGIN_BOTTOM;
 
     /** Whether a question box sits in the right-hand column of a two-column page: it is a column-wide
      * box (clearly narrower than the full text width — a full-width one-column box nudged sideways in
@@ -143,6 +154,66 @@ public class IdmlTemplateGenerator {
         return hasGroupHeading(xml) ? GROUP_HEADING_PARAGRAPH.matcher(xml).replaceAll("") : xml;
     }
 
+    /** Default dedicated column width (pt) for question numbers in stem paragraphs. */
+    static final int DEFAULT_STEM_INDENT = 24;
+    /** Default dedicated column width (pt) for option labels like "(A)" inside options paragraphs. */
+    static final int DEFAULT_OPTION_LABEL_WIDTH = 20;
+
+    /**
+     * Dedicated left-column width (in points) for question numbers across a column. Keeps the
+     * donor's 24 pt when every number label fits comfortably inside it (e.g. "01."–"99."), and
+     * widens consistently across the whole paper when longer labels like "Q-01."–"Q-100." would
+     * otherwise push line 1 to InDesign's wider fallback tab stop.
+     */
+    static int stemIndentPoints(List<Question> questions, IdmlFormat format, Language language, boolean otherColumn) {
+        if (questions == null || questions.isEmpty()) {
+            return DEFAULT_STEM_INDENT;
+        }
+        boolean bilingual = language == Language.BILINGUAL;
+        double maxTotal = DEFAULT_STEM_INDENT;
+        for (Question q : questions) {
+            String qn = q.questionNumber();
+            if (qn == null || qn.isBlank()) {
+                continue;
+            }
+            double size = format == null
+                    ? FONT_SIZE
+                    : (otherColumn && bilingual ? format.otherFontSize(qn) : format.fontSize(qn));
+            double gap = Math.max(4.0, 4.5 * size / FONT_SIZE);
+            maxTotal = Math.max(maxTotal, estimateLabelWidth(qn + ".", size) + gap);
+        }
+        return Math.max(DEFAULT_STEM_INDENT, (int) Math.ceil(maxTotal));
+    }
+
+    static int optionTabWidth(List<Question> questions, IdmlFormat format, Language language, boolean otherColumn) {
+        return DEFAULT_OPTION_LABEL_WIDTH;
+    }
+
+    private static double estimateLabelWidth(String label, double fontSize) {
+        double em = 0;
+        for (int i = 0; i < label.length(); i++) {
+            char c = label.charAt(i);
+            if (c >= '0' && c <= '9') {
+                em += 0.48;
+            } else if (c == '.' || c == ',' || c == ':' || c == ' ') {
+                em += 0.25;
+            } else if (c == '-' || c == '\u2013') {
+                em += 0.33;
+            } else if (c == 'M' || c == 'W') {
+                em += 0.88;
+            } else if (c == 'Q' || c == 'G' || c == 'O' || c == 'C' || c == 'D' || c == 'H') {
+                em += 0.75;
+            } else if (c >= 'A' && c <= 'Z') {
+                em += 0.68;
+            } else if (c >= 'a' && c <= 'z') {
+                em += 0.50;
+            } else {
+                em += 0.56;
+            }
+        }
+        return em * fontSize;
+    }
+
     /** Fresh per generate() call — mirrors the Python script's module-level mutable counter,
      * scoped per-request instead of shared, since this service is a singleton bean. */
     private static final class Ctx {
@@ -161,6 +232,23 @@ public class IdmlTemplateGenerator {
         /** A bilingual paper (its Hindi column may have its own size). */
         boolean bilingual;
 
+        int stemIndentEn = DEFAULT_STEM_INDENT;
+        int stemIndentHi = DEFAULT_STEM_INDENT;
+        int optionTabEn = DEFAULT_OPTION_LABEL_WIDTH;
+        int optionTabHi = DEFAULT_OPTION_LABEL_WIDTH;
+
+        int stemIndent(boolean otherColumn) {
+            return otherColumn ? stemIndentHi : stemIndentEn;
+        }
+
+        int optionTabWidth(boolean otherColumn) {
+            return otherColumn ? optionTabHi : optionTabEn;
+        }
+
+        int optionIndent(boolean otherColumn) {
+            return stemIndent(otherColumn) + optionTabWidth(otherColumn);
+        }
+
         double size(boolean otherColumn) {
             if (current == null) {
                 return fontSize;
@@ -174,7 +262,10 @@ public class IdmlTemplateGenerator {
 
         String textProperties(boolean otherColumn) {
             double size = size(otherColumn);
-            return size == FONT_SIZE ? "" : "<Leading type=\"unit\">" + formatPoints(16 * size / FONT_SIZE) + "</Leading>";
+            double leading = lineSpacing(size);
+            return size == FONT_SIZE && leading == MIN_LINE_SPACING
+                    ? ""
+                    : "<Leading type=\"unit\">" + formatPoints(leading) + "</Leading>";
         }
 
         Double ownAfterQuestion() {
@@ -261,11 +352,29 @@ public class IdmlTemplateGenerator {
                 headings, IdmlFormat.standard(fontSize), estimatedHeights, groupKeys);
     }
 
+    /** Optional UI-measured layout details so Export produces the exact layout displayed on screen. */
+    record UiLayoutOverrides(
+            List<Integer> leftCounts,
+            List<Boolean> pairedPages,
+            List<Double> pairedRowHeights,
+            List<IdmlLayoutEstimator.BilingualBalance> bilingualBalances
+    ) {
+    }
+
     /** As above, with the paper's and each question's font size and spacing ({@link IdmlFormat}). */
     public byte[] generate(List<Question> questions, Language language, RowFormat rowFormat, Columns columns,
                             List<Integer> pageSizes, int roughWorkPages,
                             String manuscriptId, String manuscriptName, List<GroupHeading> headings,
                             IdmlFormat format, List<Double> estimatedHeights, List<Integer> groupKeys) throws IOException {
+        return generate(questions, language, rowFormat, columns, pageSizes, roughWorkPages,
+                manuscriptId, manuscriptName, headings, format, estimatedHeights, groupKeys, null);
+    }
+
+    byte[] generate(List<Question> questions, Language language, RowFormat rowFormat, Columns columns,
+                    List<Integer> pageSizes, int roughWorkPages,
+                    String manuscriptId, String manuscriptName, List<GroupHeading> headings,
+                    IdmlFormat format, List<Double> estimatedHeights, List<Integer> groupKeys,
+                    UiLayoutOverrides ui) throws IOException {
         double fontSize = format.fontSize();
         boolean twoColumns = language == Language.SINGLE && columns == Columns.TWO_COLUMN;
         if (twoColumns && estimatedHeights == null) {
@@ -279,6 +388,14 @@ public class IdmlTemplateGenerator {
         ctx.fontSize = fontSize;
         ctx.format = format;
         ctx.bilingual = language == Language.BILINGUAL;
+        ctx.stemIndentEn = stemIndentPoints(questions, format, language, false);
+        ctx.optionTabEn = optionTabWidth(questions, format, language, false);
+        ctx.stemIndentHi = language == Language.BILINGUAL
+                ? stemIndentPoints(questions, format, language, true)
+                : ctx.stemIndentEn;
+        ctx.optionTabHi = language == Language.BILINGUAL
+                ? optionTabWidth(questions, format, language, true)
+                : ctx.optionTabEn;
         if (groupKeys != null) {
             Map<String, Integer> groups = new java.util.HashMap<>();
             for (int i = 0; i < questions.size() && i < groupKeys.size(); i++) {
@@ -331,6 +448,10 @@ public class IdmlTemplateGenerator {
         for (String englishStyle : ENGLISH_STYLES) {
             stylesXml = withStyleFont(stylesXml, englishStyle, ENGLISH_FONT);
         }
+        stylesXml = configureParagraphStyle(stylesXml, "number", ctx.stemIndentEn, -ctx.stemIndentEn, ctx.stemIndentEn);
+        stylesXml = configureParagraphStyle(stylesXml, "English", ctx.optionIndent(false), -ctx.optionTabEn, ctx.optionIndent(false));
+        stylesXml = configureParagraphStyle(stylesXml, "Number Hindi", ctx.stemIndentHi, -ctx.stemIndentHi, ctx.stemIndentHi);
+        stylesXml = configureParagraphStyle(stylesXml, "Option Hindi Style", ctx.optionIndent(true), -ctx.optionTabHi, ctx.optionIndent(true));
         if (headings != null) {
             stylesXml = withGroupHeadingStyle(stylesXml, fontSize);
         }
@@ -339,6 +460,10 @@ public class IdmlTemplateGenerator {
         List<String> allStoryIds = new ArrayList<>();
         List<String> allSpreadIds = new ArrayList<>();
         List<String> framesByPage = new ArrayList<>(); // one concatenated frames-xml blob per page
+
+        int frontRoughPages = frontRoughWorkPages(roughWorkPages);
+        int backRoughPages = Math.max(0, roughWorkPages - frontRoughPages);
+        appendRoughWorkPages(ctx, frontRoughPages, files, allStoryIds, framesByPage);
 
         if (language == Language.BILINGUAL) {
             double colWidth = (FRAME_WIDTH - COLUMN_GUTTER) / 2;
@@ -349,15 +474,18 @@ public class IdmlTemplateGenerator {
                 String storyId = ctx.nextId("qst");
                 String tableId = ctx.nextId("tbl");
                 List<GroupHeading> pageHeadings = headings == null ? null : headings.subList(pageStart, pageEnd);
+                List<IdmlLayoutEstimator.BilingualBalance> pageBalances =
+                        ui != null && ui.bilingualBalances() != null
+                                ? ui.bilingualBalances().subList(pageStart, pageEnd) : null;
                 pageStart = pageEnd;
-                String storyXml = bilingualTableStoryXml(ctx, storyId, tableId, colWidth, pageQuestions, rowFormat, pageHeadings);
+                String storyXml = bilingualTableStoryXml(ctx, storyId, tableId, colWidth, pageQuestions, rowFormat, pageHeadings, pageBalances);
                 files.put("Stories/Story_" + storyId + ".xml", storyXml.getBytes(StandardCharsets.UTF_8));
                 allStoryIds.add(storyId);
 
                 String frameId = ctx.nextId("qfr");
-                double x = PAGE_TX + MARGIN;
-                double y = PAGE_TY + MARGIN;
-                String frame = textFrameXml(frameId, storyId, x, y, FRAME_WIDTH, PAGE_HEIGHT - 2 * MARGIN);
+                double x = PAGE_TX + MARGIN_LEFT;
+                double y = PAGE_TY + MARGIN_TOP;
+                String frame = textFrameXml(frameId, storyId, x, y, FRAME_WIDTH, CONTENT_HEIGHT);
                 framesByPage.add(frame);
             }
         } else if (twoColumns) {
@@ -365,10 +493,40 @@ public class IdmlTemplateGenerator {
             // per row. A row that comes out taller than estimated pushes the rows below it down — the
             // questions can't run into each other the way separate boxes could.
             int qi = 0;
-            for (int pageSize : pageSizes) {
+            for (int pageIdx = 0; pageIdx < pageSizes.size(); pageIdx++) {
+                int pageSize = pageSizes.get(pageIdx);
                 List<Question> pageQuestions = questions.subList(qi, qi + pageSize);
                 List<GroupHeading> pageHeadings = headings == null ? null : headings.subList(qi, qi + pageSize);
-                int leftCount = leftColumnCount(estimatedHeights.subList(qi, qi + pageSize));
+                List<Double> pageEst = estimatedHeights.subList(qi, qi + pageSize);
+                int leftCount = (ui != null && ui.leftCounts() != null && pageIdx < ui.leftCounts().size())
+                        ? ui.leftCounts().get(pageIdx)
+                        : leftColumnCountForPage(pageEst);
+                int rightCount = pageSize - leftCount;
+                int pairCount = Math.min(leftCount, rightCount);
+                boolean canPair = leftCount == rightCount && pairCount > 0
+                        && pageQuestions.stream().noneMatch(Question::hasImage);
+                List<Double> leftPairedContent = null;
+                List<Double> rightPairedContent = null;
+                if (canPair) {
+                    List<Double> candidateRowHeights = new ArrayList<>(pairCount);
+                    double pairedSum = 0.0;
+                    for (int r = 0; r < pairCount; r++) {
+                        double hL = pageEst.get(r);
+                        double hR = pageEst.get(leftCount + r);
+                        double rowH = (ui != null && ui.pairedRowHeights() != null && ui.pairedRowHeights().get(qi + r) != null)
+                                ? ui.pairedRowHeights().get(qi + r)
+                                : Math.max(hL, hR);
+                        candidateRowHeights.add(rowH);
+                        pairedSum += rowH;
+                    }
+                    boolean isPaired = (ui != null && ui.pairedPages() != null && pageIdx < ui.pairedPages().size())
+                            ? Boolean.TRUE.equals(ui.pairedPages().get(pageIdx))
+                            : pairedSum <= CONTENT_HEIGHT + 0.5;
+                    if (isPaired) {
+                        leftPairedContent = candidateRowHeights;
+                        rightPairedContent = candidateRowHeights;
+                    }
+                }
                 StringBuilder pageFrames = new StringBuilder();
                 for (int side = 0; side < 2; side++) {
                     int from = side == 0 ? 0 : leftCount;
@@ -377,12 +535,14 @@ public class IdmlTemplateGenerator {
                     // has its two columns, and jumbling can fill either.
                     String storyId = ctx.nextId("qst");
                     String tableId = ctx.nextId("tbl");
+                    List<Double> paired = side == 0 ? leftPairedContent : rightPairedContent;
                     String storyXml = singleColumnTableStoryXml(ctx, storyId, tableId, TWO_COLUMN_WIDTH,
-                            pageQuestions.subList(from, to), pageHeadings == null ? null : pageHeadings.subList(from, to));
+                            pageQuestions.subList(from, to), pageHeadings == null ? null : pageHeadings.subList(from, to),
+                            paired, estimatedHeights.subList(qi + from, qi + to));
                     files.put("Stories/Story_" + storyId + ".xml", storyXml.getBytes(StandardCharsets.UTF_8));
                     allStoryIds.add(storyId);
-                    pageFrames.append(textFrameXml(ctx.nextId("qfr"), storyId, side == 0 ? PAGE_TX + MARGIN : RIGHT_COLUMN_X,
-                            PAGE_TY + MARGIN, TWO_COLUMN_WIDTH, PAGE_HEIGHT - 2 * MARGIN));
+                    pageFrames.append(textFrameXml(ctx.nextId("qfr"), storyId, side == 0 ? PAGE_TX + MARGIN_LEFT : RIGHT_COLUMN_X,
+                            PAGE_TY + MARGIN_TOP, TWO_COLUMN_WIDTH, CONTENT_HEIGHT));
                 }
                 framesByPage.add(pageFrames.toString());
                 qi += pageSize;
@@ -394,8 +554,8 @@ public class IdmlTemplateGenerator {
             int qi = 0;
             for (int pageSize : pageSizes) {
                 StringBuilder pageFrames = new StringBuilder();
-                double slotHeight = (PAGE_HEIGHT - 2 * MARGIN) / Math.max(1, pageSize);
-                double y = PAGE_TY + MARGIN;
+                double slotHeight = CONTENT_HEIGHT / Math.max(1, pageSize);
+                double y = PAGE_TY + MARGIN_TOP;
                 boolean rightColumn = false;
                 for (int slot = 0; slot < pageSize; slot++, qi++) {
                     Question q = questions.get(qi);
@@ -416,19 +576,19 @@ public class IdmlTemplateGenerator {
                     if (twoColumns && !rightColumn && slot > 0 && y + boxHeight > CONTENT_BOTTOM - IdmlPagePlanner.SAFETY_MARGIN) {
                         // The left column is full: the rest of the page's questions go down the right one.
                         rightColumn = true;
-                        y = PAGE_TY + MARGIN;
+                        y = PAGE_TY + MARGIN_TOP;
                     }
-                    double boxY = estimatedHeights == null ? PAGE_TY + MARGIN + slot * slotHeight : y;
+                    double boxY = estimatedHeights == null ? PAGE_TY + MARGIN_TOP + slot * slotHeight : y;
                     String frameId = ctx.nextId("qfr");
                     Integer group = ctx.groupByQuestion.get(q.questionNumber());
                     // Space after the options: boxes are SINGLE_BOX_GAP apart; anything more is room inside the box.
                     Double afterOptions = format.spaceAfterOptions(q.questionNumber());
                     double bottomInset = afterOptions == null ? 0 : Math.max(0, afterOptions - SINGLE_BOX_GAP);
                     if (twoColumns) {
-                        pageFrames.append(labelFrame(withBottomInset(textFrameXml(frameId, storyId, rightColumn ? RIGHT_COLUMN_X : PAGE_TX + MARGIN,
+                        pageFrames.append(labelFrame(withBottomInset(textFrameXml(frameId, storyId, rightColumn ? RIGHT_COLUMN_X : PAGE_TX + MARGIN_LEFT,
                                 boxY, TWO_COLUMN_WIDTH, boxHeight), bottomInset), group));
                     } else {
-                        pageFrames.append(labelFrame(withBottomInset(textFrameXml(frameId, storyId, PAGE_TX + MARGIN, boxY, FRAME_WIDTH, boxHeight),
+                        pageFrames.append(labelFrame(withBottomInset(textFrameXml(frameId, storyId, PAGE_TX + MARGIN_LEFT, boxY, FRAME_WIDTH, boxHeight),
                                 bottomInset), group));
                     }
                     ctx.current = null;
@@ -438,15 +598,7 @@ public class IdmlTemplateGenerator {
             }
         }
 
-        for (int i = 0; i < roughWorkPages; i++) {
-            String rwStoryId = ctx.nextId("rws");
-            files.put("Stories/Story_" + rwStoryId + ".xml", roughWorkStoryXml(rwStoryId).getBytes(StandardCharsets.UTF_8));
-            allStoryIds.add(rwStoryId);
-            String rwFrameId = ctx.nextId("rwf");
-            double rwY = PAGE_TY + MARGIN + (PAGE_HEIGHT - 2 * MARGIN) / 2 - 10;
-            String rwFrame = textFrameXml(rwFrameId, rwStoryId, PAGE_TX + MARGIN, rwY, FRAME_WIDTH, 20);
-            framesByPage.add(rwFrame);
-        }
+        appendRoughWorkPages(ctx, backRoughPages, files, allStoryIds, framesByPage);
 
         int totalPages = framesByPage.size();
         String firstPageId = null;
@@ -464,8 +616,8 @@ public class IdmlTemplateGenerator {
 
         // --- designmap.xml: drop the real donor's stale Spread/Story registrations, add ours. ---
         String dm = new String(files.get("designmap.xml"), StandardCharsets.UTF_8);
-        dm = dm.replaceAll("\\t?<idPkg:Spread src=\"Spreads/Spread_[^\"]*\" />\\n?", "");
-        dm = dm.replace("\t<idPkg:Story src=\"Stories/Story_u12c.xml\" />\n", "");
+        dm = dm.replaceAll("[ \\t]*<idPkg:Spread src=\"Spreads/Spread_[^\"]*\"\\s*/>\\r?\\n?", "");
+        dm = dm.replaceAll("[ \\t]*<idPkg:Story src=\"Stories/Story_u12c\\.xml\"\\s*/>\\r?\\n?", "");
         StringBuilder storyRegs = new StringBuilder();
         for (String sid : allStoryIds) {
             storyRegs.append("\t<idPkg:Story src=\"Stories/Story_").append(sid).append(".xml\" />\n");
@@ -502,9 +654,25 @@ public class IdmlTemplateGenerator {
 
     // === paragraph/story/frame/spread builders — literal port of the Python string templates ===
 
-    /** Superscripts/subscripts become InDesign Position runs — see {@link IdmlRichText}. Each option's
-     * "(X)\t" label opens a plain run, as jumbling's option reorder expects. */
     private static String optionsParagraph(Ctx ctx, String style, List<String> options) {
+        return optionsParagraph(ctx, style, options, 0.0);
+    }
+
+    /** Superscripts/subscripts become InDesign Position runs — see {@link IdmlRichText}. Each option's
+     * "(X)\t" label opens a plain run, as jumbling's option reorder expects. Options are indented by
+     * 44 pt (hanging -20 pt -> label at 24 pt) so they stay clear of the question-numbering column. */
+    private static String optionsParagraph(Ctx ctx, String style, List<String> options, double extraBetween) {
+        boolean other = isOtherColumn(style);
+        int optIndent = ctx.optionIndent(other);
+        int optTab = ctx.optionTabWidth(other);
+        if (options == null || options.isEmpty()) {
+            return "\t\t\t<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/" + style
+                    + "\" LeftIndent=\"" + optIndent + "\" FirstLineIndent=\"-" + optTab
+                    + "\" SpaceBefore=\"0\" SpaceAfter=\"0\">\n"
+                    + "\t\t\t\t<CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\" PointSize=\"3\">\n"
+                    + "\t\t\t\t</CharacterStyleRange>\n"
+                    + "\t\t\t</ParagraphStyleRange>\n";
+        }
         List<IdmlRichText.Piece> pieces = new ArrayList<>();
         for (int i = 0; i < options.size(); i++) {
             if (i > 0) {
@@ -514,12 +682,14 @@ public class IdmlTemplateGenerator {
             IdmlRichText.append(pieces, List.of(new IdmlRichText.Piece("(" + label + ")\t", IdmlRichText.Position.NORMAL)));
             IdmlRichText.append(pieces, IdmlRichText.pieces(options.get(i)));
         }
-        // Every option is its own paragraph (<Br /> ends a paragraph): its space after is the space between options.
-        return "\t\t\t<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/" + style + "\" LeftIndent=\"20\" FirstLineIndent=\"-20\" SpaceBefore=\"0\" SpaceAfter=\"" + formatPoints(ctx.format.between()) + "\">\n"
-                + IdmlRichText.render(pieces, ctx.textAttributes(isOtherColumn(style)), ctx.textProperties(isOtherColumn(style)), "\t\t\t\t")
-                + "\t\t\t\t<CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\" PointSize=\"3\">\n"
-                + "\t\t\t\t\t<Br />\n"
-                + "\t\t\t\t</CharacterStyleRange>\n"
+        double betweenOptions = (ctx.current == null ? ctx.format.between() : ctx.format.between(ctx.current)) + extraBetween;
+        // Every option is its own paragraph (<Br /> ends a paragraph); no trailing <Br /> after the last
+        // option so InDesign doesn't append an empty paragraph or apply SpaceAfter below the last option.
+        return "\t\t\t<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/" + style
+                + "\" LeftIndent=\"" + optIndent + "\" FirstLineIndent=\"-" + optTab
+                + "\" SpaceBefore=\"0\" SpaceAfter=\"" + formatPoints(betweenOptions)
+                + "\" Justification=\"LeftAlign\" Hyphenation=\"false\">\n"
+                + IdmlRichText.render(pieces, ctx.textAttributes(other), ctx.textProperties(other), "\t\t\t\t")
                 + "\t\t\t</ParagraphStyleRange>\n";
     }
 
@@ -568,8 +738,13 @@ public class IdmlTemplateGenerator {
     }
 
     private static String stemParagraph(Ctx ctx, String style, String qnum, String text, double spaceAfter) {
-        return "\t\t\t<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/" + style + "\" LeftIndent=\"24\" FirstLineIndent=\"-24\" SpaceAfter=\"" + formatPoints(spaceAfter) + "\" BulletsAndNumberingListType=\"NoList\">\n"
-                + IdmlRichText.render(stemPieces(qnum, text), ctx.textAttributes(isOtherColumn(style)), ctx.textProperties(isOtherColumn(style)), "\t\t\t\t")
+        boolean other = isOtherColumn(style);
+        int indent = ctx.stemIndent(other);
+        return "\t\t\t<ParagraphStyleRange AppliedParagraphStyle=\"ParagraphStyle/" + style
+                + "\" LeftIndent=\"" + indent + "\" FirstLineIndent=\"-" + indent
+                + "\" SpaceAfter=\"" + formatPoints(spaceAfter)
+                + "\" Justification=\"LeftAlign\" Hyphenation=\"false\" BulletsAndNumberingListType=\"NoList\">\n"
+                + IdmlRichText.render(stemPieces(qnum, text), ctx.textAttributes(other), ctx.textProperties(other), "\t\t\t\t")
                 + "\t\t\t\t<CharacterStyleRange AppliedCharacterStyle=\"CharacterStyle/$ID/[No character style]\" PointSize=\"3\">\n"
                 + "\t\t\t\t\t<Br />\n"
                 + "\t\t\t\t</CharacterStyleRange>\n"
@@ -607,6 +782,56 @@ public class IdmlTemplateGenerator {
             throw new IllegalStateException("Template style '" + style + "' has no font to set");
         }
         return matcher.replaceFirst(Matcher.quoteReplacement(matcher.group(1) + font + matcher.group(2)));
+    }
+
+    /** Aligns a paragraph style's indents, tab stop, left justification, and non-hyphenation with the UI preview. */
+    private static String configureParagraphStyle(String stylesXml, String style, int leftIndent,
+                                                int firstLineIndent, int tabPosition) {
+        Pattern pattern = Pattern.compile("(<ParagraphStyle Self=\"ParagraphStyle/" + Pattern.quote(style)
+                + "\")([^>]*>)(.*?)(</ParagraphStyle>)", Pattern.DOTALL);
+        Matcher matcher = pattern.matcher(stylesXml);
+        if (!matcher.find()) {
+            throw new IllegalStateException("Template style '" + style + "' not found");
+        }
+        String attrsWithClose = matcher.group(2);
+        String attrs = attrsWithClose.substring(0, attrsWithClose.length() - 1);
+        attrs = upsertXmlAttr(attrs, "LeftIndent", Integer.toString(leftIndent));
+        attrs = upsertXmlAttr(attrs, "FirstLineIndent", Integer.toString(firstLineIndent));
+        attrs = upsertXmlAttr(attrs, "Justification", "LeftAlign");
+        attrs = upsertXmlAttr(attrs, "Hyphenation", "false");
+
+        String body = matcher.group(3);
+        String singleTabList = "<TabList type=\"list\">\n"
+                + "\t\t\t\t\t<ListItem type=\"record\">\n"
+                + "\t\t\t\t\t\t<Alignment type=\"enumeration\">LeftAlign</Alignment>\n"
+                + "\t\t\t\t\t\t<AlignmentCharacter type=\"string\">.</AlignmentCharacter>\n"
+                + "\t\t\t\t\t\t<Leader type=\"string\"></Leader>\n"
+                + "\t\t\t\t\t\t<Position type=\"unit\">" + tabPosition + "</Position>\n"
+                + "\t\t\t\t\t</ListItem>\n"
+                + "\t\t\t\t</TabList>";
+        Pattern tabPattern = Pattern.compile("<TabList type=\"list\">.*?</TabList>", Pattern.DOTALL);
+        Matcher tabMatcher = tabPattern.matcher(body);
+        if (tabMatcher.find()) {
+            body = tabMatcher.replaceFirst(Matcher.quoteReplacement(singleTabList));
+        } else {
+            int closeProps = body.indexOf("</Properties>");
+            if (closeProps < 0) {
+                throw new IllegalStateException("Template style '" + style + "' has no <Properties>");
+            }
+            body = body.substring(0, closeProps) + "\t" + singleTabList + "\n\t\t\t" + body.substring(closeProps);
+        }
+
+        String updated = matcher.group(1) + attrs + ">" + body + matcher.group(4);
+        return matcher.replaceFirst(Matcher.quoteReplacement(updated));
+    }
+
+    private static String upsertXmlAttr(String attrs, String name, String value) {
+        Pattern p = Pattern.compile("(\\s+" + Pattern.quote(name) + "=\")[^\"]*(\")");
+        Matcher m = p.matcher(attrs);
+        if (m.find()) {
+            return m.replaceFirst(Matcher.quoteReplacement(m.group(1) + value + m.group(2)));
+        }
+        return attrs + " " + name + "=\"" + value + "\"";
     }
 
     /** True if any of the texts has Devanagari letters (Hindi, Marathi…). */
@@ -670,11 +895,11 @@ public class IdmlTemplateGenerator {
                 + "\" Imported=\"false\" NextStyle=\"ParagraphStyle/" + GROUP_HEADING_STYLE + "\" SplitDocument=\"false\" EmitCss=\"true\""
                 + " IncludeClass=\"true\" ExtendedKeyboardShortcut=\"0 0 0\" EpubAriaRole=\"\" EmptyNestedStyles=\"true\" EmptyLineStyles=\"true\""
                 + " EmptyGrepStyles=\"true\" KeyboardShortcut=\"0 0\" FontStyle=\"Bold\" PointSize=\"" + formatPoints(fontSize) + "\""
-                + " Composer=\"HL Composer Optyca\" Justification=\"LeftAlign\" SpaceBefore=\"2\" SpaceAfter=\"2\" BulletsAndNumberingListType=\"NoList\">\n"
+                + " Composer=\"HL Composer Optyca\" Justification=\"LeftAlign\" Hyphenation=\"false\" SpaceBefore=\"2\" SpaceAfter=\"2\" BulletsAndNumberingListType=\"NoList\">\n"
                 + "\t\t\t<Properties>\n"
                 + "\t\t\t\t<BasedOn type=\"string\">$ID/[No paragraph style]</BasedOn>\n"
                 + "\t\t\t\t<PreviewColor type=\"enumeration\">Nothing</PreviewColor>\n"
-                + "\t\t\t\t<Leading type=\"unit\">" + formatPoints(15 * fontSize / FONT_SIZE) + "</Leading>\n"
+                + "\t\t\t\t<Leading type=\"unit\">" + formatPoints(Math.max(MIN_LINE_SPACING, 15 * fontSize / FONT_SIZE)) + "</Leading>\n"
                 + "\t\t\t\t<AppliedFont type=\"string\">Adobe Devanagari</AppliedFont>\n"
                 + "\t\t\t</Properties>\n"
                 + "\t\t</ParagraphStyle>\n";
@@ -750,19 +975,71 @@ public class IdmlTemplateGenerator {
         return frameXml.substring(0, close) + groupLabel(group, "\t\t\t\t") + frameXml.substring(close);
     }
 
-    /** How many of a page's questions go down the left column: as many as fit, in order (the planner
-     * made sure the rest fit down the right). */
+    /** How many of a page's questions go down the left column: equal halves on even pages when both
+     * fit, or the height- and count-balanced split between columns when counts are odd or unequal. */
+    static int leftColumnCountForPage(List<Double> heights) {
+        return leftColumnCount(heights);
+    }
+
+    /** Balanced left-column count: keeps 1–3 fitting tail questions in the left column, uses exact halves
+     * on even pages >= 4 when both fit, and otherwise balances left/right heights & counts without overflow. */
     static int leftColumnCount(List<Double> heights) {
-        int count = 0;
-        double used = 0;
-        for (double h : heights) {
-            if (count > 0 && used + h > IdmlPagePlanner.CAPACITY) {
-                break;
-            }
-            used += h;
-            count++;
+        int n = heights.size();
+        if (n <= 1) {
+            return n;
         }
-        return count;
+        double total = 0.0;
+        for (double h : heights) {
+            total += h;
+        }
+        if (n <= 3 && total <= IdmlPagePlanner.CAPACITY + 0.01) {
+            return n;
+        }
+        if (n >= 4 && n % 2 == 0) {
+            int half = n / 2;
+            double leftSum = 0.0;
+            for (int i = 0; i < half; i++) {
+                leftSum += heights.get(i);
+            }
+            double rightSum = total - leftSum;
+            if (leftSum <= IdmlPagePlanner.CAPACITY + 0.01 && rightSum <= IdmlPagePlanner.CAPACITY + 0.01) {
+                return half;
+            }
+        }
+        int bestValid = -1;
+        double bestValidScore = Double.POSITIVE_INFINITY;
+        int bestFallback = 1;
+        double bestOverflow = Double.POSITIVE_INFINITY;
+        double bestFallbackScore = Double.POSITIVE_INFINITY;
+        double leftSum = 0.0;
+        for (int k = 1; k < n; k++) {
+            leftSum += heights.get(k - 1);
+            double rightSum = total - leftSum;
+            double score = Math.abs(leftSum - rightSum)
+                    + Math.abs(2 * k - n) * 40.0
+                    + (k < n - k ? 60.0 : 0.0);
+            if (leftSum <= IdmlPagePlanner.CAPACITY + 0.01 && rightSum <= IdmlPagePlanner.CAPACITY + 0.01) {
+                if (score < bestValidScore - 1e-6) {
+                    bestValidScore = score;
+                    bestValid = k;
+                }
+            } else {
+                double overflow = Math.max(0.0, leftSum - IdmlPagePlanner.CAPACITY)
+                        + Math.max(0.0, rightSum - IdmlPagePlanner.CAPACITY);
+                if (overflow < bestOverflow - 1e-6
+                        || (Math.abs(overflow - bestOverflow) <= 1e-6 && score < bestFallbackScore - 1e-6)) {
+                    bestOverflow = overflow;
+                    bestFallbackScore = score;
+                    bestFallback = k;
+                }
+            }
+        }
+        return bestValid > 0 ? bestValid : bestFallback;
+    }
+
+    private static double afterOptionsInsetOf(IdmlFormat format, String questionNumber) {
+        Double own = format.spaceAfterOptions(questionNumber);
+        return own != null ? own : 6.0;
     }
 
     /**
@@ -772,7 +1049,14 @@ public class IdmlTemplateGenerator {
      */
     private static String singleColumnTableStoryXml(Ctx ctx, String storyId, String tableId, double colWidth,
                                                     List<Question> questions, List<GroupHeading> headings) {
+        return singleColumnTableStoryXml(ctx, storyId, tableId, colWidth, questions, headings, null, null);
+    }
+
+    private static String singleColumnTableStoryXml(Ctx ctx, String storyId, String tableId, double colWidth,
+                                                    List<Question> questions, List<GroupHeading> headings,
+                                                    List<Double> pairedRowHeights, List<Double> ownHeights) {
         List<RowType> rowTypes = new ArrayList<>();
+        List<Double> minHeights = new ArrayList<>();
         StringBuilder cells = new StringBuilder();
         int rowIdx = 0;
         for (int qi = 0; qi < questions.size(); qi++) {
@@ -788,27 +1072,36 @@ public class IdmlTemplateGenerator {
                 boolean filled = text != null && !text.isBlank();
                 int headingRow = rowIdx++;
                 rowTypes.add(RowType.HEADING);
+                minHeights.add(null);
                 cells.append(tableCellXml(ctx.nextId("tci"), "0:" + headingRow,
                         filled ? groupHeadingParagraph(text, false) : emptyHeadingParagraph(), filled ? 5 : 0, filled ? 6 : 0, ""));
             }
             if (!q.hasImage()) {
                 int row = rowIdx++;
                 rowTypes.add(RowType.MERGED);
+                Double pairedH = pairedRowHeights != null && qi < pairedRowHeights.size() ? pairedRowHeights.get(qi) : null;
+                Double ownH = ownHeights != null && qi < ownHeights.size() ? ownHeights.get(qi) : null;
+                boolean justify = pairedH != null && ownH != null && pairedH > ownH + 0.5;
+                minHeights.add(pairedH);
                 cells.append(tableCellXml(ctx.nextId("tci"), "0:" + row,
                         stemParagraph(ctx, stemStyle, q.questionNumber(), q.stemEn(), ctx.afterQuestion())
-                                + optionsParagraph(ctx, optionsStyle, q.optionsEn()), 6, ctx.afterOptionsInset(), ""));
+                                + optionsParagraph(ctx, optionsStyle, q.optionsEn()), 6, ctx.afterOptionsInset(),
+                        justify ? " VerticalJustification=\"JustifyAlign\"" : ""));
                 labelCells(cells, questionCellsFrom, ctx.groupByQuestion.get(q.questionNumber()));
                 continue;
             }
             int stemRow = rowIdx++;
             rowTypes.add(RowType.STEM);
+            minHeights.add(null);
             cells.append(tableCellXml(ctx.nextId("tci"), "0:" + stemRow, stemParagraph(ctx, stemStyle, q.questionNumber(), q.stemEn(),
                     ctx.afterQuestion()), 6, 2));
             int imageRow = rowIdx++;
             rowTypes.add(RowType.IMAGE);
+            minHeights.add(null);
             cells.append(tableCellXml(ctx.nextId("tci"), "0:" + imageRow, imagePlaceholderXml(ctx), 2, 2));
             int optionsRow = rowIdx++;
             rowTypes.add(RowType.OPTIONS);
+            minHeights.add(null);
             cells.append(tableCellXml(ctx.nextId("tci"), "0:" + optionsRow, optionsParagraph(ctx, optionsStyle, q.optionsEn()), 6,
                     ctx.afterOptionsInset(), ""));
             labelCells(cells, questionCellsFrom, ctx.groupByQuestion.get(q.questionNumber()));
@@ -818,9 +1111,15 @@ public class IdmlTemplateGenerator {
             if (i > 0) {
                 rowsXml.append("\n");
             }
+            Double customMin = i < minHeights.size() ? minHeights.get(i) : null;
+            String minHeightAttr = rowTypes.get(i) == RowType.HEADING
+                    ? HEADING_ROW_MIN_HEIGHT
+                    : (customMin != null && customMin > rowHeight(rowTypes.get(i))
+                            ? formatPoints(customMin)
+                            : String.valueOf(rowHeight(rowTypes.get(i))));
             rowsXml.append("\t\t\t\t\t<Row Self=\"").append(ctx.nextId("trw")).append("\" Name=\"").append(i)
                     .append("\" TextTopInset=\"6\" TextLeftInset=\"6\" TextBottomInset=\"6\" TextRightInset=\"6\" ClipContentToTextCell=\"false\" MinimumHeight=\"")
-                    .append(rowTypes.get(i) == RowType.HEADING ? HEADING_ROW_MIN_HEIGHT : String.valueOf(rowHeight(rowTypes.get(i))))
+                    .append(minHeightAttr)
                     .append("\" />");
         }
         if (rowIdx == 0) {
@@ -872,7 +1171,8 @@ public class IdmlTemplateGenerator {
      */
     private static String bilingualTableStoryXml(Ctx ctx, String storyId, String tableId, double colWidth,
                                                   List<Question> questions, RowFormat rowFormat,
-                                                  List<GroupHeading> headings) {
+                                                  List<GroupHeading> headings,
+                                                  List<IdmlLayoutEstimator.BilingualBalance> balances) {
         List<RowType> rowTypes = new ArrayList<>();
         StringBuilder cells = new StringBuilder();
         int rowIdx = 0;
@@ -897,14 +1197,21 @@ public class IdmlTemplateGenerator {
                             filled ? 5 : 0, filled ? 6 : 0, noLineBelow));
                 }
             }
-            if (rowFormat == RowFormat.ONE_ROW && !q.hasImage()) {
+            boolean mergedCell = rowFormat == RowFormat.ONE_ROW && !q.hasImage();
+            IdmlLayoutEstimator.BilingualBalance balance = balances != null && qi < balances.size() && balances.get(qi) != null
+                    ? balances.get(qi)
+                    : IdmlLayoutEstimator.bilingualBalance(q, ctx.size(false), ctx.size(true), mergedCell);
+            String justifyEn = balance.enGap() > 0 ? " VerticalJustification=\"JustifyAlign\"" : "";
+            String justifyHi = balance.hiGap() > 0 ? " VerticalJustification=\"JustifyAlign\"" : "";
+            if (mergedCell) {
                 int mergedRow = rowIdx++;
                 rowTypes.add(RowType.MERGED);
-                String enBody = stemParagraph(ctx, "number", qnum, q.stemEn(), ctx.afterQuestion()) + optionsParagraph(ctx, "English", q.optionsEn());
-                String hiBody = stemParagraph(ctx, "Number Hindi", qnum, q.stemHi(), ctx.afterQuestion())
-                        + optionsParagraph(ctx, "Option Hindi Style", q.optionsHi());
-                cells.append(tableCellXml(ctx.nextId("tci"), "0:" + mergedRow, enBody, 6, ctx.afterOptionsInset(), ""));
-                cells.append(tableCellXml(ctx.nextId("tci"), "1:" + mergedRow, hiBody, 6, ctx.afterOptionsInset(), ""));
+                String enBody = stemParagraph(ctx, "number", qnum, q.stemEn(), ctx.afterQuestion() + balance.enGap())
+                        + optionsParagraph(ctx, "English", q.optionsEn(), balance.enGap());
+                String hiBody = stemParagraph(ctx, "Number Hindi", qnum, q.stemHi(), ctx.afterQuestion() + balance.hiGap())
+                        + optionsParagraph(ctx, "Option Hindi Style", q.optionsHi(), balance.hiGap());
+                cells.append(tableCellXml(ctx.nextId("tci"), "0:" + mergedRow, enBody, 6, ctx.afterOptionsInset(), justifyEn));
+                cells.append(tableCellXml(ctx.nextId("tci"), "1:" + mergedRow, hiBody, 6, ctx.afterOptionsInset(), justifyHi));
                 labelCells(cells, questionCellsFrom, ctx.groupByQuestion.get(qnum));
                 continue;
             }
@@ -936,10 +1243,10 @@ public class IdmlTemplateGenerator {
 
             int optionsRow = rowIdx++;
             rowTypes.add(RowType.OPTIONS);
-            String enOpts = optionsParagraph(ctx, "English", q.optionsEn());
-            String hiOpts = optionsParagraph(ctx, "Option Hindi Style", q.optionsHi());
-            cells.append(tableCellXml(ctx.nextId("tci"), "0:" + optionsRow, enOpts, optionsTopInset, ctx.afterOptionsInset(), ""));
-            cells.append(tableCellXml(ctx.nextId("tci"), "1:" + optionsRow, hiOpts, optionsTopInset, ctx.afterOptionsInset(), ""));
+            String enOpts = optionsParagraph(ctx, "English", q.optionsEn(), balance.enGap());
+            String hiOpts = optionsParagraph(ctx, "Option Hindi Style", q.optionsHi(), balance.hiGap());
+            cells.append(tableCellXml(ctx.nextId("tci"), "0:" + optionsRow, enOpts, optionsTopInset, ctx.afterOptionsInset(), justifyEn));
+            cells.append(tableCellXml(ctx.nextId("tci"), "1:" + optionsRow, hiOpts, optionsTopInset, ctx.afterOptionsInset(), justifyHi));
             labelCells(cells, questionCellsFrom, ctx.groupByQuestion.get(qnum));
         }
 
@@ -981,21 +1288,35 @@ public class IdmlTemplateGenerator {
      * it once was, InDesign shrank the frame towards the middle and the last page's table floated
      * there.
      */
+    /** Formats coordinates cleanly without IEEE-754 scientific notation (e.g. -5.68E-14 -> 0) so
+     * regex-based IDML readers match ItemTransform coordinates reliably. */
+    private static String formatCoord(double value) {
+        double rounded = Math.round(value * 10000.0) / 10000.0;
+        if (rounded == 0.0) {
+            return "0";
+        }
+        return rounded == Math.rint(rounded) ? Long.toString((long) rounded) : Double.toString(rounded);
+    }
+
     private static String textFrameXml(String frameId, String parentStory, double x, double y, double width, double height) {
-        return "\t\t<TextFrame Self=\"" + frameId + "\" ParentStory=\"" + parentStory + "\" PreviousTextFrame=\"n\" NextTextFrame=\"n\" ContentType=\"TextType\" ParentInterfaceChangeCount=\"\" TargetInterfaceChangeCount=\"\" LastUpdatedInterfaceChangeCount=\"\" OverriddenPageItemProps=\"\" BeforeGroupingLayerPosition=\"-1\" HorizontalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" VerticalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" FlexItemWidthMode=\"FlexFixed\" FlexItemHeightMode=\"FlexFixed\" GradientFillStart=\"0 0\" GradientFillLength=\"0\" GradientFillAngle=\"0\" GradientStrokeStart=\"0 0\" GradientStrokeLength=\"0\" GradientStrokeAngle=\"0\" ItemLayer=\"" + LAYER + "\" Locked=\"false\" LocalDisplaySetting=\"Default\" GradientFillHiliteLength=\"0\" GradientFillHiliteAngle=\"0\" GradientStrokeHiliteLength=\"0\" GradientStrokeHiliteAngle=\"0\" AppliedObjectStyle=\"ObjectStyle/$ID/[Normal Text Frame]\" Visible=\"true\" Name=\"$ID/\" ItemTransform=\"1 0 0 1 " + x + " " + y + "\">\n"
+        String fx = formatCoord(x);
+        String fy = formatCoord(y);
+        String fw = formatCoord(width);
+        String fh = formatCoord(height);
+        return "\t\t<TextFrame Self=\"" + frameId + "\" ParentStory=\"" + parentStory + "\" PreviousTextFrame=\"n\" NextTextFrame=\"n\" ContentType=\"TextType\" ParentInterfaceChangeCount=\"\" TargetInterfaceChangeCount=\"\" LastUpdatedInterfaceChangeCount=\"\" OverriddenPageItemProps=\"\" BeforeGroupingLayerPosition=\"-1\" HorizontalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" VerticalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" FlexItemWidthMode=\"FlexFixed\" FlexItemHeightMode=\"FlexFixed\" GradientFillStart=\"0 0\" GradientFillLength=\"0\" GradientFillAngle=\"0\" GradientStrokeStart=\"0 0\" GradientStrokeLength=\"0\" GradientStrokeAngle=\"0\" ItemLayer=\"" + LAYER + "\" Locked=\"false\" LocalDisplaySetting=\"Default\" GradientFillHiliteLength=\"0\" GradientFillHiliteAngle=\"0\" GradientStrokeHiliteLength=\"0\" GradientStrokeHiliteAngle=\"0\" AppliedObjectStyle=\"ObjectStyle/$ID/[Normal Text Frame]\" Visible=\"true\" Name=\"$ID/\" ItemTransform=\"1 0 0 1 " + fx + " " + fy + "\">\n"
                 + "\t\t\t<Properties>\n"
                 + "\t\t\t\t<PathGeometry>\n"
                 + "\t\t\t\t\t<GeometryPathType PathOpen=\"false\">\n"
                 + "\t\t\t\t\t\t<PathPointArray>\n"
                 + "\t\t\t\t\t\t\t<PathPointType Anchor=\"0 0\" LeftDirection=\"0 0\" RightDirection=\"0 0\" />\n"
-                + "\t\t\t\t\t\t\t<PathPointType Anchor=\"0 " + height + "\" LeftDirection=\"0 " + height + "\" RightDirection=\"0 " + height + "\" />\n"
-                + "\t\t\t\t\t\t\t<PathPointType Anchor=\"" + width + " " + height + "\" LeftDirection=\"" + width + " " + height + "\" RightDirection=\"" + width + " " + height + "\" />\n"
-                + "\t\t\t\t\t\t\t<PathPointType Anchor=\"" + width + " 0\" LeftDirection=\"" + width + " 0\" RightDirection=\"" + width + " 0\" />\n"
+                + "\t\t\t\t\t\t\t<PathPointType Anchor=\"0 " + fh + "\" LeftDirection=\"0 " + fh + "\" RightDirection=\"0 " + fh + "\" />\n"
+                + "\t\t\t\t\t\t\t<PathPointType Anchor=\"" + fw + " " + fh + "\" LeftDirection=\"" + fw + " " + fh + "\" RightDirection=\"" + fw + " " + fh + "\" />\n"
+                + "\t\t\t\t\t\t\t<PathPointType Anchor=\"" + fw + " 0\" LeftDirection=\"" + fw + " 0\" RightDirection=\"" + fw + " 0\" />\n"
                 + "\t\t\t\t\t\t</PathPointArray>\n"
                 + "\t\t\t\t\t</GeometryPathType>\n"
                 + "\t\t\t\t</PathGeometry>\n"
                 + "\t\t\t</Properties>\n"
-                + "\t\t\t<TextFramePreference TextColumnCount=\"1\" TextColumnFixedWidth=\"" + width + "\" TextColumnMaxWidth=\"0\" AutoSizingType=\"HeightOnly\" AutoSizingReferencePoint=\"TopCenterPoint\" UseMinimumHeightForAutoSizing=\"false\" MinimumHeightForAutoSizing=\"0\" UseMinimumWidthForAutoSizing=\"false\" MinimumWidthForAutoSizing=\"0\" UseNoLineBreaksForAutoSizing=\"false\">\n"
+                + "\t\t\t<TextFramePreference TextColumnCount=\"1\" TextColumnFixedWidth=\"" + fw + "\" TextColumnMaxWidth=\"0\" AutoSizingType=\"HeightOnly\" AutoSizingReferencePoint=\"TopCenterPoint\" UseMinimumHeightForAutoSizing=\"false\" MinimumHeightForAutoSizing=\"0\" UseMinimumWidthForAutoSizing=\"false\" MinimumWidthForAutoSizing=\"0\" UseNoLineBreaksForAutoSizing=\"false\">\n"
                 + "\t\t\t\t<Properties>\n"
                 + "\t\t\t\t\t<InsetSpacing type=\"list\">\n"
                 + "\t\t\t\t\t\t<ListItem type=\"unit\">0</ListItem>\n"
@@ -1026,7 +1347,7 @@ public class IdmlTemplateGenerator {
                 : "<ListItem type=\"long\">" + pageNumber + "</ListItem>";
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
                 + "<idPkg:Spread xmlns:idPkg=\"http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging\" DOMVersion=\"21.4\">\n"
-                + "\t<Spread Self=\"" + spreadId + "\" FlattenerOverride=\"Default\" SpreadHidden=\"false\" AllowPageShuffle=\"true\" ItemTransform=\"1 0 0 1 0 " + spreadTy + "\" ShowMasterItems=\"true\" PageCount=\"1\" BindingLocation=\"0\" PageTransitionType=\"None\" PageTransitionDirection=\"NotApplicable\" PageTransitionDuration=\"Medium\">\n"
+                + "\t<Spread Self=\"" + spreadId + "\" FlattenerOverride=\"Default\" SpreadHidden=\"false\" AllowPageShuffle=\"true\" ItemTransform=\"1 0 0 1 0 " + formatCoord(spreadTy) + "\" ShowMasterItems=\"true\" PageCount=\"1\" BindingLocation=\"0\" PageTransitionType=\"None\" PageTransitionDirection=\"NotApplicable\" PageTransitionDuration=\"Medium\">\n"
                 + "\t\t<FlattenerPreference LineArtAndTextResolution=\"300\" GradientAndMeshResolution=\"150\" ClipComplexRegions=\"false\" ConvertAllStrokesToOutlines=\"false\" ConvertAllTextToOutlines=\"false\">\n"
                 + "\t\t\t<Properties>\n"
                 + "\t\t\t\t<RasterVectorBalance type=\"double\">50</RasterVectorBalance>\n"
@@ -1044,7 +1365,7 @@ public class IdmlTemplateGenerator {
                 + "\t\t\t\t</Descriptor>\n"
                 + "\t\t\t\t<PageColor type=\"enumeration\">UseMasterColor</PageColor>\n"
                 + "\t\t\t</Properties>\n"
-                + "\t\t\t<MarginPreference ColumnCount=\"1\" ColumnGutter=\"12\" Top=\"" + MARGIN + "\" Bottom=\"" + MARGIN + "\" Left=\"" + MARGIN + "\" Right=\"" + MARGIN + "\" ColumnDirection=\"Horizontal\" ColumnsPositions=\"0 " + (PAGE_WIDTH - 2 * MARGIN) + "\" />\n"
+                + "\t\t\t<MarginPreference ColumnCount=\"1\" ColumnGutter=\"" + formatPoints(COLUMN_GUTTER) + "\" Top=\"" + MARGIN_TOP + "\" Bottom=\"" + MARGIN_BOTTOM + "\" Left=\"" + MARGIN_LEFT + "\" Right=\"" + MARGIN_RIGHT + "\" ColumnDirection=\"Horizontal\" ColumnsPositions=\"0 " + formatPoints(FRAME_WIDTH) + "\" />\n"
                 + "\t\t\t<GridDataInformation FontStyle=\"Regular\" PointSize=\"12\" CharacterAki=\"0\" LineAki=\"9\" HorizontalScale=\"100\" VerticalScale=\"100\" LineAlignment=\"LeftOrTopLineJustify\" GridAlignment=\"AlignEmCenter\" CharacterAlignment=\"AlignEmCenter\">\n"
                 + "\t\t\t\t<Properties>\n"
                 + "\t\t\t\t\t<AppliedFont type=\"string\">Minion Pro</AppliedFont>\n"
@@ -1054,6 +1375,23 @@ public class IdmlTemplateGenerator {
                 + framesXml
                 + "\t</Spread>\n"
                 + "</idPkg:Spread>\n";
+    }
+
+    /** When at least 4 spare/rough pages exist, place 2 before the questions (front cover/blank) and the rest at the end. */
+    static int frontRoughWorkPages(int roughWorkPages) {
+        return roughWorkPages >= 4 ? 2 : 0;
+    }
+
+    private static void appendRoughWorkPages(Ctx ctx, int count, TreeMap<String, byte[]> files,
+                                             List<String> allStoryIds, List<String> framesByPage) {
+        for (int i = 0; i < count; i++) {
+            String rwStoryId = ctx.nextId("rws");
+            files.put("Stories/Story_" + rwStoryId + ".xml", roughWorkStoryXml(rwStoryId).getBytes(StandardCharsets.UTF_8));
+            allStoryIds.add(rwStoryId);
+            String rwFrameId = ctx.nextId("rwf");
+            double rwY = PAGE_TY + MARGIN_TOP + CONTENT_HEIGHT / 2 - 10;
+            framesByPage.add(textFrameXml(rwFrameId, rwStoryId, PAGE_TX + MARGIN_LEFT, rwY, FRAME_WIDTH, 20));
+        }
     }
 
     private static String roughWorkStoryXml(String storyId) {

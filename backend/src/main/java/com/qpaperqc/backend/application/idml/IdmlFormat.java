@@ -21,10 +21,15 @@ public record IdmlFormat(double fontSize, Double spaceAfterQuestion, Double spac
                          Map<String, QuestionFormat> questions, Double otherFontSize) {
 
     /** One question's own settings; a null value means "as the paper". {@code otherFontSize}: its Hindi
-     * column's size (bilingual papers). */
-    public record QuestionFormat(Double fontSize, Double spaceAfterQuestion, Double spaceAfterOptions, Double otherFontSize) {
+     * column's size (bilingual papers). {@code spaceBetweenOptions}: extra space between each option. */
+    public record QuestionFormat(Double fontSize, Double spaceAfterQuestion, Double spaceAfterOptions,
+                                 Double otherFontSize, Double spaceBetweenOptions) {
         public QuestionFormat(Double fontSize, Double spaceAfterQuestion, Double spaceAfterOptions) {
-            this(fontSize, spaceAfterQuestion, spaceAfterOptions, null);
+            this(fontSize, spaceAfterQuestion, spaceAfterOptions, null, null);
+        }
+
+        public QuestionFormat(Double fontSize, Double spaceAfterQuestion, Double spaceAfterOptions, Double otherFontSize) {
+            this(fontSize, spaceAfterQuestion, spaceAfterOptions, otherFontSize, null);
         }
     }
 
@@ -71,5 +76,11 @@ public record IdmlFormat(double fontSize, Double spaceAfterQuestion, Double spac
     /** Between options, in points (standard: 0). */
     public double between() {
         return spaceBetweenOptions == null ? 0 : spaceBetweenOptions;
+    }
+
+    /** Between options for one question, in points (its own if set, else the paper's). */
+    public double between(String question) {
+        QuestionFormat own = questions.get(question);
+        return own != null && own.spaceBetweenOptions() != null ? own.spaceBetweenOptions() : between();
     }
 }
