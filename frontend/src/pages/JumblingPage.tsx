@@ -32,6 +32,7 @@ import {
   type JumblingSetup,
 } from '../api/jumbling';
 import { lcm, letters, range, ruleOrder } from '../utils/jumblingCycles';
+import JumbledBookletPreviewModal from '../components/JumbledBookletPreviewModal';
 import './MasterContentTransferPage.css';
 
 type LogicChoice = 'LOGIC1' | 'LOGIC2' | 'LOGIC3' | 'EXCEL';
@@ -194,6 +195,7 @@ export default function JumblingPage() {
   const [exportStarting, setExportStarting] = useState(false);
   const [exportStartError, setExportStartError] = useState<string | null>(null);
   const [exportStartResult, setExportStartResult] = useState<JumblingExportStartResult | null>(null);
+  const [showBookletPreview, setShowBookletPreview] = useState(false);
 
   const loadManuscripts = async () => {
     setListError(null);
@@ -860,10 +862,28 @@ export default function JumblingPage() {
               className="login-form__submit"
               onClick={openExportModal}
               disabled={!isAccepted}
+              style={{ marginRight: '0.75rem' }}
             >
               Export
             </button>
+            <button
+              type="button"
+              className="login-form__toggle-password"
+              onClick={() => setShowBookletPreview(true)}
+              disabled={!result}
+            >
+              Preview Full Booklet (All Series)
+            </button>
           </div>
+          {showBookletPreview && active && result && (
+            <JumbledBookletPreviewModal
+              transactionId={active.transactionId}
+              manuscriptName={active.manuscriptName}
+              result={result}
+              exportCopyInputs={exportCopyInputs}
+              onClose={() => setShowBookletPreview(false)}
+            />
+          )}
           {isAccepted && result?.acceptedAt && (
             <p className="master-content-transfer-page__meta" style={{ marginTop: '0.25rem' }}>
               Accepted by {result.acceptedBy} on {new Date(result.acceptedAt).toLocaleString()}

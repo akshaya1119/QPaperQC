@@ -42,19 +42,22 @@ public class IdmlExportService {
     private final ManuscriptProcessingTransactionRepository manuscriptProcessingTransactionRepository;
     private final IdmlTemplateGenerator generator;
     private final com.qpaperqc.backend.infrastructure.persistence.tenant.repository.IdmlQuestionFormatRepository questionFormatRepository;
+    private final CoverPageDesignService coverPageDesignService;
 
     public IdmlExportService(MasterContentBatchRepository masterContentBatchRepository,
                               PaperConfigMasterRepository paperConfigMasterRepository,
                               PageCountMasterRepository pageCountMasterRepository,
                               ManuscriptProcessingTransactionRepository manuscriptProcessingTransactionRepository,
                               IdmlTemplateGenerator generator,
-                              com.qpaperqc.backend.infrastructure.persistence.tenant.repository.IdmlQuestionFormatRepository questionFormatRepository) {
+                              com.qpaperqc.backend.infrastructure.persistence.tenant.repository.IdmlQuestionFormatRepository questionFormatRepository,
+                              CoverPageDesignService coverPageDesignService) {
         this.questionFormatRepository = questionFormatRepository;
         this.masterContentBatchRepository = masterContentBatchRepository;
         this.paperConfigMasterRepository = paperConfigMasterRepository;
         this.pageCountMasterRepository = pageCountMasterRepository;
         this.manuscriptProcessingTransactionRepository = manuscriptProcessingTransactionRepository;
         this.generator = generator;
+        this.coverPageDesignService = coverPageDesignService;
     }
 
     /** Font sizes the Export to IDML screen may choose (points); 12 is the template's own size. */
@@ -302,11 +305,12 @@ public class IdmlExportService {
             uiOverrides = resolved.uiOverrides();
         }
 
+        CoverPageDesignService.ResolvedCoverPages coverPages = coverPageDesignService.resolveForExport(transactionId);
         try {
             return generator.generate(prepared.questions(), prepared.language(), prepared.rowFormat(), prepared.columns(),
                     pageSizes, roughWorkPages, transactionId,
                     prepared.transaction().getOriginalFileName(), prepared.headings(), exportFormat,
-                    exportHeights, prepared.groupKeys(), uiOverrides);
+                    exportHeights, prepared.groupKeys(), uiOverrides, coverPages);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

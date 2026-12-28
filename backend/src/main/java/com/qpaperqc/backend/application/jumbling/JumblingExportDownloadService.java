@@ -1,5 +1,7 @@
 package com.qpaperqc.backend.application.jumbling;
 
+import com.qpaperqc.backend.application.idml.CoverPageDesignService;
+import com.qpaperqc.backend.application.idml.JumblingIdmlAssemblyService;
 import com.qpaperqc.backend.infrastructure.persistence.tenant.entity.JumblingExportBatch;
 import com.qpaperqc.backend.infrastructure.persistence.tenant.entity.JumblingExportCopy;
 import com.qpaperqc.backend.infrastructure.persistence.tenant.repository.JumblingExportBatchRepository;
@@ -42,12 +44,19 @@ public class JumblingExportDownloadService {
     private final JumblingExportBatchRepository batchRepository;
     private final JumblingExportCopyRepository copyRepository;
     private final FileStorageService fileStorageService;
+    private final CoverPageDesignService coverPageDesignService;
+    private final JumblingIdmlAssemblyService assemblyService;
 
     public JumblingExportDownloadService(JumblingExportBatchRepository batchRepository,
-                                         JumblingExportCopyRepository copyRepository, FileStorageService fileStorageService) {
+                                         JumblingExportCopyRepository copyRepository,
+                                         FileStorageService fileStorageService,
+                                         CoverPageDesignService coverPageDesignService,
+                                         JumblingIdmlAssemblyService assemblyService) {
         this.batchRepository = batchRepository;
         this.copyRepository = copyRepository;
         this.fileStorageService = fileStorageService;
+        this.coverPageDesignService = coverPageDesignService;
+        this.assemblyService = assemblyService;
     }
 
     @Transactional(readOnly = true)
@@ -65,13 +74,17 @@ public class JumblingExportDownloadService {
         JumblingExportCopy copy = copyRepository.findById(copyId)
                 .filter(c -> transactionId.equals(c.getBatch().getRun().getTransactionId()))
                 .orElseThrow(() -> new NoSuchElementException("Copy not found: " + copyId));
-        return new DownloadFile(copy.getFilename(), read(copy));
+        CoverPageDesignService.ResolvedCoverPages coverPages = coverPageDesignService.resolveForExport(transactionId);
+        byte[] bytes = assemblyService.applyCoverPages(
+                read(copy), copy.getSeries(), copy.getHeader(), copy.getFooter(), copy.getCopyIndex(), coverPages);
+        return new DownloadFile(copy.getFilename(), bytes);
     }
 
     /** Every successfully saved copy of an export, as one ZIP. */
     @Transactional(readOnly = true)
     public DownloadFile zip(String transactionId, UUID batchId) {
         JumblingExportBatch batch = batchOf(transactionId, batchId);
+        CoverPageDesignService.ResolvedCoverPages coverPages = coverPageDesignService.resolveForExport(transactionId);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int written = 0;
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
@@ -80,8 +93,10 @@ public class JumblingExportDownloadService {
                 if (!copy.isSuccess() || copy.getStoragePath() == null) {
                     continue;
                 }
+                byte[] bytes = assemblyService.applyCoverPages(
+                        read(copy), copy.getSeries(), copy.getHeader(), copy.getFooter(), copy.getCopyIndex(), coverPages);
                 zip.putNextEntry(new ZipEntry(uniqueName(copy.getFilename(), names)));
-                zip.write(read(copy));
+                zip.write(bytes);
                 zip.closeEntry();
                 written++;
             }

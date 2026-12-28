@@ -1,5 +1,6 @@
 package com.qpaperqc.backend.application.jumbling;
 
+import com.qpaperqc.backend.application.idml.CoverPageDesignService;
 import com.qpaperqc.backend.application.idml.JumblingIdmlAssemblyService;
 import com.qpaperqc.backend.infrastructure.persistence.tenant.entity.IdmlImportBatch;
 import com.qpaperqc.backend.infrastructure.persistence.tenant.entity.JumblingExportBatch;
@@ -38,17 +39,20 @@ public class JumblingExportAssemblyService {
     private final JumblingExportBatchRepository jumblingExportBatchRepository;
     private final JumblingIdmlAssemblyService assemblyService;
     private final FileStorageService fileStorageService;
+    private final CoverPageDesignService coverPageDesignService;
 
     public JumblingExportAssemblyService(JumblingRunRepository jumblingRunRepository,
                                           IdmlImportBatchRepository idmlImportBatchRepository,
                                           JumblingExportBatchRepository jumblingExportBatchRepository,
                                           JumblingIdmlAssemblyService assemblyService,
-                                          FileStorageService fileStorageService) {
+                                          FileStorageService fileStorageService,
+                                          CoverPageDesignService coverPageDesignService) {
         this.jumblingRunRepository = jumblingRunRepository;
         this.idmlImportBatchRepository = idmlImportBatchRepository;
         this.jumblingExportBatchRepository = jumblingExportBatchRepository;
         this.assemblyService = assemblyService;
         this.fileStorageService = fileStorageService;
+        this.coverPageDesignService = coverPageDesignService;
     }
 
     @Transactional
@@ -63,6 +67,7 @@ public class JumblingExportAssemblyService {
                 .orElseThrow(() -> new NoSuchElementException(
                         "No corrected IDML has been imported yet for " + transactionId));
         byte[] donorBytes = fileStorageService.read(importBatch.getStoragePath());
+        CoverPageDesignService.ResolvedCoverPages baseCoverPages = coverPageDesignService.resolveForExport(transactionId);
 
         Map<Integer, JumblingRunCopy> copiesByIndex = run.getCopies().stream()
                 .collect(Collectors.toMap(JumblingRunCopy::getCopyIndex, c -> c));
@@ -91,8 +96,17 @@ public class JumblingExportAssemblyService {
                 copyRecord.setErrorMessage("No generated copy with index " + input.copyIndex() + " on this run");
             } else {
                 try {
+                    CoverPageDesignService.ResolvedCoverPages copyCoverPages = null;
+                    if (baseCoverPages != null && baseCoverPages.hasAny()) {
+                        String effectiveSeries = resolveCopySeries(input.series(), input.copyIndex(), baseCoverPages.design().availableSeries());
+                        copyCoverPages = new CoverPageDesignService.ResolvedCoverPages(
+                                baseCoverPages.includeFront(),
+                                baseCoverPages.includeBack(),
+                                baseCoverPages.design().forSeries(effectiveSeries, input.header(), input.footer())
+                        );
+                    }
                     byte[] assembled = assemblyService.assemble(donorBytes, runCopy,
-                            importBatch.getFrontCoverPageCount(), importBatch.getBackCoverPageCount());
+                            importBatch.getFrontCoverPageCount(), importBatch.getBackCoverPageCount(), copyCoverPages);
                     FileStorageService.StoredFile stored = fileStorageService.storeBytesWithName(
                             assembled, baseDir, input.filename(), REQUIRED_EXTENSION);
                     copyRecord.setStoragePath(stored.relativePath());
@@ -115,5 +129,18 @@ public class JumblingExportAssemblyService {
         }
 
         return new JumblingExportStartResponse(saved.getId().toString(), results);
+    }
+
+    private static String resolveCopySeries(String requestedSeries, int copyIndex, List<String> availableSeries) {
+        if (requestedSeries != null && !requestedSeries.isBlank()) {
+            return requestedSeries.trim().toUpperCase();
+        }
+        List<String> list = (availableSeries == null || availableSeries.isEmpty())
+                ? List.of("A", "B", "C", "D")
+                : availableSeries;
+        if (copyIndex >= 1 && copyIndex <= list.size()) {
+            return list.get(copyIndex - 1);
+        }
+        return list.get(0);
     }
 }

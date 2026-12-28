@@ -55,7 +55,8 @@ class IdmlValidationCheckTest {
         Mockito.when(qFmtRepo.findByTransactionId(batch.getTransactionId())).thenReturn(List.of());
 
         IdmlTemplateGenerator generator = new IdmlTemplateGenerator(new IdmlSignatureService("validation-key"));
-        return new IdmlExportService(batchRepo, configRepo, pageRepo, txnRepo, generator, qFmtRepo);
+        CoverPageDesignService coverService = Mockito.mock(CoverPageDesignService.class);
+        return new IdmlExportService(batchRepo, configRepo, pageRepo, txnRepo, generator, qFmtRepo, coverService);
     }
 
     private static MasterContentBatch bilingualBatch(String txnId, UUID paperConfigId, int questionCount, String stemPrefix) {

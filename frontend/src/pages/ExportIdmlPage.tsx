@@ -7,7 +7,7 @@ import {
   exportIdml,
   getIdmlFormat,
   previewIdml,
-  rebalanceIdmlQuestions,
+  // rebalanceIdmlQuestions,
   type PreviewData,
   type ResolvedLayout,
   type Columns,
@@ -46,7 +46,7 @@ export default function ExportIdmlPage() {
   const [formatView, setFormatView] = useState<IdmlFormatView | null>(null);
   const [paperSpacing, setPaperSpacing] = useState<SpacingInputs>({ afterQuestion: '', afterOptions: '', between: '' });
   const [ownFormats, setOwnFormats] = useState<Record<string, OwnFormatInputs>>({});
-  const [showQuestionWise, setShowQuestionWise] = useState(false);
+  // const [showQuestionWise, setShowQuestionWise] = useState(false);
   // Bilingual papers: the Hindi column's size for the whole paper ('' = same as English).
   const [otherFontSize, setOtherFontSize] = useState('');
   // "Questions on each page" for this manuscript; patternChanged = differs from Page Count Master's.
@@ -61,10 +61,11 @@ export default function ExportIdmlPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.75);
   const [showGuides, setShowGuides] = useState(false);
-  const [onlyOwn, setOnlyOwn] = useState(false);
+  // const [onlyOwn, setOnlyOwn] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [rebalancing, setRebalancing] = useState(false);
-  const [rebalanceMessage, setRebalanceMessage] = useState<string | null>(null);
+  // const [rebalancing, setRebalancing] = useState(false);
+  // const [rebalanceMessage, setRebalanceMessage] = useState<string | null>(null);
+  const [showValidationChecks, setShowValidationChecks] = useState(false);
 
   const loadManuscripts = async () => {
     setListError(null);
@@ -95,7 +96,8 @@ export default function ExportIdmlPage() {
   const openManuscript = async (manuscript: EligibleManuscript) => {
     setActive(manuscript);
     setExportError(null);
-    setRebalanceMessage(null);
+    // setRebalanceMessage(null);
+    setShowValidationChecks(false);
     setLatestBatch(null);
     setStatusLoading(true);
     setFormatView(null);
@@ -188,15 +190,15 @@ export default function ExportIdmlPage() {
     || patternProblem !== ''
     || targetPagesInvalid;
 
-  const setOwn = (questionNumber: string, field: keyof OwnFormatInputs, value: string) => {
-    setOwnFormats((prev) => {
-      const next = { ...prev, [questionNumber]: { ...(prev[questionNumber] ?? NO_OWN_FORMAT), [field]: value } };
-      const f = next[questionNumber];
-      if (!f.fontSize && !f.otherFontSize && !f.afterQuestion && !f.afterOptions) delete next[questionNumber];
-      return next;
-    });
-    setLayout(null);
-  };
+  // const setOwn = (questionNumber: string, field: keyof OwnFormatInputs, value: string) => {
+  //   setOwnFormats((prev) => {
+  //     const next = { ...prev, [questionNumber]: { ...(prev[questionNumber] ?? NO_OWN_FORMAT), [field]: value } };
+  //     const f = next[questionNumber];
+  //     if (!f.fontSize && !f.otherFontSize && !f.afterQuestion && !f.afterOptions) delete next[questionNumber];
+  //     return next;
+  //   });
+  //   setLayout(null);
+  // };
 
   const backToList = () => {
     setActive(null);
@@ -210,7 +212,8 @@ export default function ExportIdmlPage() {
     setResolvedLayout(null);
     setPreviewError(null);
     setExportError(null);
-    setRebalanceMessage(null);
+    // setRebalanceMessage(null);
+    setShowValidationChecks(false);
     setTargetPagesText('');
     loadManuscripts();
   };
@@ -220,7 +223,7 @@ export default function ExportIdmlPage() {
   const handleCheckLayout = async (size: number | null = fontSize, cols: Columns | null = columns) => {
     if (!active) return;
     setExportError(null);
-    setRebalanceMessage(null);
+    // setRebalanceMessage(null);
     setChecking(true);
     try {
       const target = targetPagesInvalid ? null : parsedTargetPages;
@@ -236,6 +239,7 @@ export default function ExportIdmlPage() {
     }
   };
 
+  /*
   const handleRebalanceQuestions = async () => {
     if (!active) return;
     setExportError(null);
@@ -283,6 +287,7 @@ export default function ExportIdmlPage() {
       setRebalancing(false);
     }
   };
+  */
 
   // Check as soon as the manuscript (or its row format) is known — starting from the size it was last exported with.
   useEffect(() => {
@@ -523,15 +528,15 @@ export default function ExportIdmlPage() {
                 style={{ width: '4.5rem', borderColor: targetPagesInvalid ? 'crimson' : undefined }}
               />
             </label>
-            <button type="button" className="login-form__toggle-password" onClick={() => handleCheckLayout()} disabled={checking}>
+            {/* <button type="button" className="login-form__toggle-password" onClick={() => handleCheckLayout()} disabled={checking}>
               {checking ? 'Checking…' : 'Check layout'}
-            </button>
+            </button> */}
             {targetPagesInvalid && (
               <p className="login-form__error" style={{ marginTop: '0.25rem' }}>
                 Target pages must be a whole number of at least 1.
               </p>
             )}
-            {layout && (
+            {/* {layout && (
               <p className={layout.pagesOver > 0 ? 'login-form__error' : 'master-content-transfer-page__meta'} style={{ marginTop: '0.5rem' }}>
                 {layout.pagesOver > 0
                   ? `⚠ Needs ${layout.contentPages} content pages — the target is ${layout.expectedPages} (${layout.pagesOver} over) at ${layout.fontSize} pt. Choose a smaller font size and check again, or export anyway.`
@@ -603,32 +608,41 @@ export default function ExportIdmlPage() {
               <p className="master-content-transfer-page__meta" style={{ marginTop: '0.25rem' }}>
                 {rebalanceMessage}
               </p>
-            )}
+            )} */}
             {layout?.validationChecks && layout.validationChecks.length > 0 && (
-              <div style={{ marginTop: '0.6rem', padding: '0.5rem 0.75rem', border: '1px solid var(--border, #ddd)', borderRadius: '6px', background: 'var(--surface-2, #fafafa)' }}>
-                <div style={{ fontWeight: 600, marginBottom: '0.35rem', fontSize: '0.9rem' }}>
-                  Validation checks ({layout.validationChecks.filter((c) => c.passed).length}/{layout.validationChecks.length} passed)
-                </div>
-                <ul style={{ margin: 0, paddingLeft: '1.1rem', listStyle: 'none', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                  {layout.validationChecks.map((c) => (
-                    <li key={c.code} style={{ color: c.passed ? '#166534' : '#b42318' }}>
-                      <strong>{c.passed ? '✓' : '⚠'} {c.label}:</strong>{' '}
-                      <span style={{ color: 'var(--text-muted, #444)' }}>{c.detail}</span>
-                    </li>
-                  ))}
-                </ul>
+              <div style={{ marginTop: '0.6rem' }}>
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => setShowValidationChecks((v) => !v)}
+                  aria-expanded={showValidationChecks}
+                >
+                  {showValidationChecks ? '▾' : '▸'} Validation checks ({layout.validationChecks.filter((c) => c.passed).length}/{layout.validationChecks.length} passed)
+                </button>
+                {showValidationChecks && (
+                  <div style={{ marginTop: '0.4rem', padding: '0.5rem 0.75rem', border: '1px solid var(--border, #ddd)', borderRadius: '6px', background: 'var(--surface-2, #fafafa)' }}>
+                    <ul style={{ margin: 0, paddingLeft: '1.1rem', listStyle: 'none', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                      {layout.validationChecks.map((c) => (
+                        <li key={c.code} style={{ color: c.passed ? '#166534' : '#b42318' }}>
+                          <strong>{c.passed ? '✓' : '⚠'} {c.label}:</strong>{' '}
+                          <span style={{ color: 'var(--text-muted, #444)' }}>{c.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
-            {layout && layout.tooTallQuestions.length > 0 && (
+            {/* {layout && layout.tooTallQuestions.length > 0 && (
               <p className="login-form__error" style={{ marginTop: '0.25rem' }}>
                 ⚠ Taller than a whole page at {layout.fontSize} pt: {layout.tooTallQuestions.map((q) => `Q${q}`).join(', ')}.
                 A question and its options must stay on one page — choose a smaller font size and check again.
               </p>
-            )}
+            )} */}
           </div>
         )}
 
-        {latestBatch && formatView && (
+        {/* {latestBatch && formatView && (
           <div className="master-content-transfer-page__status">
             <label className="login-form__field">
               <span>Questions on each page — e.g. 4,4,4,3 or 15x4, 5x3; empty: pages filled by question height</span>
@@ -789,7 +803,7 @@ export default function ExportIdmlPage() {
               </>
             )}
           </div>
-        )}
+        )} */}
 
         {exportError && <p className="login-form__error">{exportError}</p>}
 
@@ -918,14 +932,14 @@ interface OwnFormatInputs {
   afterOptions: string;
 }
 
-const NO_OWN_FORMAT: OwnFormatInputs = { fontSize: '', otherFontSize: '', afterQuestion: '', afterOptions: '' };
+// const NO_OWN_FORMAT: OwnFormatInputs = { fontSize: '', otherFontSize: '', afterQuestion: '', afterOptions: '' };
 
-/** A typed page pattern written out in full ("15x4" -> "4,4,…"), '' when empty — to compare with Page Count Master's. */
-function writtenOut(text: string): string {
-  if (!text.trim()) return '';
-  const pages = expandPagePattern(text);
-  return pages ? pages.join(',') : `?${text}`;
-}
+// /** A typed page pattern written out in full ("15x4" -> "4,4,…"), '' when empty — to compare with Page Count Master's. */
+// function writtenOut(text: string): string {
+//   if (!text.trim()) return '';
+//   const pages = expandPagePattern(text);
+//   return pages ? pages.join(',') : `?${text}`;
+// }
 
 function pointsText(value: number | null | undefined): string {
   return value == null ? '' : String(value);

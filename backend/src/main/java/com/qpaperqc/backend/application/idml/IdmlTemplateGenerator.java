@@ -375,6 +375,16 @@ public class IdmlTemplateGenerator {
                     String manuscriptId, String manuscriptName, List<GroupHeading> headings,
                     IdmlFormat format, List<Double> estimatedHeights, List<Integer> groupKeys,
                     UiLayoutOverrides ui) throws IOException {
+        return generate(questions, language, rowFormat, columns, pageSizes, roughWorkPages,
+                manuscriptId, manuscriptName, headings, format, estimatedHeights, groupKeys, ui, null);
+    }
+
+    byte[] generate(List<Question> questions, Language language, RowFormat rowFormat, Columns columns,
+                    List<Integer> pageSizes, int roughWorkPages,
+                    String manuscriptId, String manuscriptName, List<GroupHeading> headings,
+                    IdmlFormat format, List<Double> estimatedHeights, List<Integer> groupKeys,
+                    UiLayoutOverrides ui,
+                    CoverPageDesignService.ResolvedCoverPages coverPages) throws IOException {
         double fontSize = format.fontSize();
         boolean twoColumns = language == Language.SINGLE && columns == Columns.TWO_COLUMN;
         if (twoColumns && estimatedHeights == null) {
@@ -463,7 +473,38 @@ public class IdmlTemplateGenerator {
 
         int frontRoughPages = frontRoughWorkPages(roughWorkPages);
         int backRoughPages = Math.max(0, roughWorkPages - frontRoughPages);
-        appendRoughWorkPages(ctx, frontRoughPages, files, allStoryIds, framesByPage);
+        List<CoverPageItem> frontCoverItems = coverPages == null ? List.of() : coverPages.frontPageItems();
+        List<CoverPageItem> backCoverItems = coverPages == null ? List.of() : coverPages.backPageItems();
+        boolean includeFront = !frontCoverItems.isEmpty();
+        boolean includeBack = !backCoverItems.isEmpty();
+
+        // Designed front/back covers are strictly part of the target page count — each cover page
+        // consumes a spare slot instead of adding extra pages beyond expected/target pages.
+        int spareFront = frontRoughPages;
+        int spareBack = backRoughPages;
+        for (int i = 0; i < frontCoverItems.size(); i++) {
+            if (spareFront > 0) {
+                spareFront--;
+            } else if (spareBack > 0) {
+                spareBack--;
+            }
+        }
+        for (int i = 0; i < backCoverItems.size(); i++) {
+            if (spareBack > 0) {
+                spareBack--;
+            } else if (spareFront > 0) {
+                spareFront--;
+            }
+        }
+
+        if (includeFront) {
+            framesByPage.addAll(IdmlCoverPageBuilder.buildPagesFrames(
+                    frontCoverItems, coverPages.design().bilingual(), coverPages.design().series(),
+                    ctx::nextId, files, allStoryIds));
+            appendBlankPages(spareFront, framesByPage);
+        } else {
+            appendRoughWorkPages(ctx, spareFront, files, allStoryIds, framesByPage);
+        }
 
         if (language == Language.BILINGUAL) {
             double colWidth = (FRAME_WIDTH - COLUMN_GUTTER) / 2;
@@ -598,7 +639,13 @@ public class IdmlTemplateGenerator {
             }
         }
 
-        appendRoughWorkPages(ctx, backRoughPages, files, allStoryIds, framesByPage);
+        appendRoughWorkPages(ctx, spareBack, files, allStoryIds, framesByPage);
+
+        if (includeBack) {
+            framesByPage.addAll(IdmlCoverPageBuilder.buildPagesFrames(
+                    backCoverItems, coverPages.design().bilingual(), coverPages.design().series(),
+                    ctx::nextId, files, allStoryIds));
+        }
 
         int totalPages = framesByPage.size();
         String firstPageId = null;
@@ -1290,7 +1337,7 @@ public class IdmlTemplateGenerator {
      */
     /** Formats coordinates cleanly without IEEE-754 scientific notation (e.g. -5.68E-14 -> 0) so
      * regex-based IDML readers match ItemTransform coordinates reliably. */
-    private static String formatCoord(double value) {
+    static String formatCoord(double value) {
         double rounded = Math.round(value * 10000.0) / 10000.0;
         if (rounded == 0.0) {
             return "0";
@@ -1298,12 +1345,16 @@ public class IdmlTemplateGenerator {
         return rounded == Math.rint(rounded) ? Long.toString((long) rounded) : Double.toString(rounded);
     }
 
-    private static String textFrameXml(String frameId, String parentStory, double x, double y, double width, double height) {
+    static String textFrameXml(String frameId, String parentStory, double x, double y, double width, double height) {
+        return textFrameXml(frameId, parentStory, x, y, width, height, LAYER);
+    }
+
+    static String textFrameXml(String frameId, String parentStory, double x, double y, double width, double height, String layerId) {
         String fx = formatCoord(x);
         String fy = formatCoord(y);
         String fw = formatCoord(width);
         String fh = formatCoord(height);
-        return "\t\t<TextFrame Self=\"" + frameId + "\" ParentStory=\"" + parentStory + "\" PreviousTextFrame=\"n\" NextTextFrame=\"n\" ContentType=\"TextType\" ParentInterfaceChangeCount=\"\" TargetInterfaceChangeCount=\"\" LastUpdatedInterfaceChangeCount=\"\" OverriddenPageItemProps=\"\" BeforeGroupingLayerPosition=\"-1\" HorizontalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" VerticalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" FlexItemWidthMode=\"FlexFixed\" FlexItemHeightMode=\"FlexFixed\" GradientFillStart=\"0 0\" GradientFillLength=\"0\" GradientFillAngle=\"0\" GradientStrokeStart=\"0 0\" GradientStrokeLength=\"0\" GradientStrokeAngle=\"0\" ItemLayer=\"" + LAYER + "\" Locked=\"false\" LocalDisplaySetting=\"Default\" GradientFillHiliteLength=\"0\" GradientFillHiliteAngle=\"0\" GradientStrokeHiliteLength=\"0\" GradientStrokeHiliteAngle=\"0\" AppliedObjectStyle=\"ObjectStyle/$ID/[Normal Text Frame]\" Visible=\"true\" Name=\"$ID/\" ItemTransform=\"1 0 0 1 " + fx + " " + fy + "\">\n"
+        return "\t\t<TextFrame Self=\"" + frameId + "\" ParentStory=\"" + parentStory + "\" PreviousTextFrame=\"n\" NextTextFrame=\"n\" ContentType=\"TextType\" ParentInterfaceChangeCount=\"\" TargetInterfaceChangeCount=\"\" LastUpdatedInterfaceChangeCount=\"\" OverriddenPageItemProps=\"\" BeforeGroupingLayerPosition=\"-1\" HorizontalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" VerticalLayoutConstraints=\"FlexibleDimension FixedDimension FlexibleDimension\" FlexItemWidthMode=\"FlexFixed\" FlexItemHeightMode=\"FlexFixed\" GradientFillStart=\"0 0\" GradientFillLength=\"0\" GradientFillAngle=\"0\" GradientStrokeStart=\"0 0\" GradientStrokeLength=\"0\" GradientStrokeAngle=\"0\" ItemLayer=\"" + layerId + "\" Locked=\"false\" LocalDisplaySetting=\"Default\" GradientFillHiliteLength=\"0\" GradientFillHiliteAngle=\"0\" GradientStrokeHiliteLength=\"0\" GradientStrokeHiliteAngle=\"0\" AppliedObjectStyle=\"ObjectStyle/$ID/[Normal Text Frame]\" Visible=\"true\" Name=\"$ID/\" ItemTransform=\"1 0 0 1 " + fx + " " + fy + "\">\n"
                 + "\t\t\t<Properties>\n"
                 + "\t\t\t\t<PathGeometry>\n"
                 + "\t\t\t\t\t<GeometryPathType PathOpen=\"false\">\n"
@@ -1340,8 +1391,14 @@ public class IdmlTemplateGenerator {
                 + "\t\t</TextFrame>\n";
     }
 
-    private static String spreadXml(String spreadId, String pageId, String pageName, String framesXml,
-                                     double spreadTy, int pageNumber, boolean multiPage) {
+    static String spreadXml(String spreadId, String pageId, String pageName, String framesXml,
+                            double spreadTy, int pageNumber, boolean multiPage) {
+        return spreadXml(spreadId, pageId, pageName, framesXml, spreadTy, pageNumber, multiPage, MASTER, "ub5");
+    }
+
+    static String spreadXml(String spreadId, String pageId, String pageName, String framesXml,
+                            double spreadTy, int pageNumber, boolean multiPage,
+                            String masterId, String alternateLayoutId) {
         String longItems = multiPage
                 ? "<ListItem type=\"long\">" + pageNumber + "</ListItem>\n\t\t\t\t\t<ListItem type=\"long\">" + pageNumber + "</ListItem>"
                 : "<ListItem type=\"long\">" + pageNumber + "</ListItem>";
@@ -1353,7 +1410,7 @@ public class IdmlTemplateGenerator {
                 + "\t\t\t\t<RasterVectorBalance type=\"double\">50</RasterVectorBalance>\n"
                 + "\t\t\t</Properties>\n"
                 + "\t\t</FlattenerPreference>\n"
-                + "\t\t<Page Self=\"" + pageId + "\" AppliedAlternateLayout=\"ub5\" LayoutRule=\"UseMaster\" SnapshotBlendingMode=\"IgnoreLayoutSnapshots\" OptionalPage=\"false\" GeometricBounds=\"0 0 " + PAGE_HEIGHT + " " + PAGE_WIDTH + "\" ItemTransform=\"1 0 0 1 " + PAGE_TX + " " + PAGE_TY + "\" Name=\"" + pageName + "\" AppliedTrapPreset=\"TrapPreset/$ID/kDefaultTrapStyleName\" OverrideList=\"\" AppliedMaster=\"" + MASTER + "\" MasterPageTransform=\"1 0 0 1 0 0\" TabOrder=\"\" GridStartingPoint=\"TopOutside\" UseMasterGrid=\"true\">\n"
+                + "\t\t<Page Self=\"" + pageId + "\" AppliedAlternateLayout=\"" + alternateLayoutId + "\" LayoutRule=\"UseMaster\" SnapshotBlendingMode=\"IgnoreLayoutSnapshots\" OptionalPage=\"false\" GeometricBounds=\"0 0 " + PAGE_HEIGHT + " " + PAGE_WIDTH + "\" ItemTransform=\"1 0 0 1 " + PAGE_TX + " " + PAGE_TY + "\" Name=\"" + pageName + "\" AppliedTrapPreset=\"TrapPreset/$ID/kDefaultTrapStyleName\" OverrideList=\"\" AppliedMaster=\"" + masterId + "\" MasterPageTransform=\"1 0 0 1 0 0\" TabOrder=\"\" GridStartingPoint=\"TopOutside\" UseMasterGrid=\"true\">\n"
                 + "\t\t\t<Properties>\n"
                 + "\t\t\t\t<Descriptor type=\"list\">\n"
                 + "\t\t\t\t\t<ListItem type=\"string\"></ListItem>\n"
@@ -1380,6 +1437,12 @@ public class IdmlTemplateGenerator {
     /** When at least 4 spare/rough pages exist, place 2 before the questions (front cover/blank) and the rest at the end. */
     static int frontRoughWorkPages(int roughWorkPages) {
         return roughWorkPages >= 4 ? 2 : 0;
+    }
+
+    private static void appendBlankPages(int count, List<String> framesByPage) {
+        for (int i = 0; i < count; i++) {
+            framesByPage.add("");
+        }
     }
 
     private static void appendRoughWorkPages(Ctx ctx, int count, TreeMap<String, byte[]> files,

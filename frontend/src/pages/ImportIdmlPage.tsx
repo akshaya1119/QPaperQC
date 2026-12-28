@@ -6,6 +6,8 @@ import {
   idmlImportErrorMessage,
   type IdmlImportResult,
 } from '../api/idmlImport';
+import { getManuscriptCover, saveCoverPageCounts, type ManuscriptCoverResponse } from '../api/coverPages';
+import CoverPageDesigner from '../components/CoverPageDesigner';
 import './MasterContentTransferPage.css';
 
 /**
@@ -37,6 +39,31 @@ export default function ImportIdmlPage() {
   // page positions are actual content vs. fixed covers.
   const [frontCoverPageCount, setFrontCoverPageCount] = useState(0);
   const [backCoverPageCount, setBackCoverPageCount] = useState(0);
+
+  const [coverDesign, setCoverDesign] = useState<ManuscriptCoverResponse | null>(null);
+  const [coverLoading, setCoverLoading] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [countsSavedNote, setCountsSavedNote] = useState<string | null>(null);
+  const [designerOpen, setDesignerOpen] = useState(false);
+  const countsTimerRef = useRef<number | null>(null);
+
+  const persistCoverCounts = (txId: string, nextFront: number, nextBack: number) => {
+    setFrontCoverPageCount(nextFront);
+    setBackCoverPageCount(nextBack);
+    setCountsSavedNote('Saving…');
+    if (countsTimerRef.current) {
+      window.clearTimeout(countsTimerRef.current);
+    }
+    countsTimerRef.current = window.setTimeout(async () => {
+      try {
+        const saved = await saveCoverPageCounts(txId, nextFront, nextBack);
+        setCoverDesign(saved);
+        setCountsSavedNote('Saved');
+      } catch {
+        setCountsSavedNote('Could not save counts');
+      }
+    }, 300);
+  };
 
   const [preview, setPreview] = useState<IdmlImportResult | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -72,6 +99,40 @@ export default function ImportIdmlPage() {
     );
   });
 
+  const loadCoverDesign = async (transactionId: string) => {
+    setCoverLoading(true);
+    setCoverError(null);
+    try {
+      const res = await getManuscriptCover(transactionId);
+      setCoverDesign(res);
+      if (res.saved) {
+        const fCount = res.design.frontCoverPageCount != null
+          ? Math.max(0, res.design.frontCoverPageCount)
+          : res.includeFrontCover
+            ? 1
+            : 0;
+        const bCount = res.design.backCoverPageCount != null
+          ? Math.max(0, res.design.backCoverPageCount)
+          : res.includeBackCover
+            ? 1
+            : 0;
+        setFrontCoverPageCount(fCount);
+        setBackCoverPageCount(bCount);
+      }
+    } catch {
+      setCoverError('Could not load saved cover page design');
+    } finally {
+      setCoverLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (active?.transactionId && !coverDesign && !coverLoading && !coverError) {
+      loadCoverDesign(active.transactionId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.transactionId]);
+
   const openManuscript = (manuscript: EligibleManuscript) => {
     setActive(manuscript);
     setFile(null);
@@ -79,10 +140,14 @@ export default function ImportIdmlPage() {
     setLinkedImages([]);
     setFrontCoverPageCount(0);
     setBackCoverPageCount(0);
+    setCoverDesign(null);
+    setCoverError(null);
+    setDesignerOpen(false);
     setPreview(null);
     setPreviewError(null);
     setConfirmError(null);
     setConfirmed(null);
+    loadCoverDesign(manuscript.transactionId);
   };
 
   const backToList = () => {
@@ -92,6 +157,9 @@ export default function ImportIdmlPage() {
     setLinkedImages([]);
     setFrontCoverPageCount(0);
     setBackCoverPageCount(0);
+    setCoverDesign(null);
+    setCoverError(null);
+    setDesignerOpen(false);
     setPreview(null);
     setPreviewError(null);
     setConfirmError(null);
@@ -149,6 +217,108 @@ export default function ImportIdmlPage() {
           </p>
         </div>
 
+        <div className="master-content-transfer-page__status">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <div>
+              <p>
+                <strong>Cover pages</strong> (design in-app for exported IDML, or enter counts for covers added in InDesign)
+              </p>
+              {coverDesign?.saved ? (
+                <p className="master-content-transfer-page__meta">
+                  Saved design: Series <strong>{coverDesign.design.series}</strong> ·{' '}
+                  {coverDesign.design.frontCoverPageCount ?? (coverDesign.includeFrontCover ? 1 : 0)} front cover page(s) ·{' '}
+                  {coverDesign.design.backCoverPageCount ?? (coverDesign.includeBackCover ? 1 : 0)} back cover page(s)
+                  {coverDesign.design.paperCode ? ` · Code ${coverDesign.design.paperCode}` : ''}
+                </p>
+              ) : (
+                <p className="master-content-transfer-page__meta">
+                  {coverLoading ? 'Loading cover design…' : 'No cover page design saved yet — design front & back covers or load a reusable template.'}
+                </p>
+              )}
+              {coverError && <p className="login-form__error">{coverError}</p>}
+            </div>
+            <button
+              type="button"
+              className="login-form__toggle-password"
+              disabled={coverLoading}
+              onClick={async () => {
+                if (!coverDesign && active) {
+                  await loadCoverDesign(active.transactionId);
+                }
+                setDesignerOpen(true);
+              }}
+            >
+              {coverDesign?.saved ? 'Edit Cover Pages' : 'Design Cover Pages'}
+            </button>
+          </div>
+          <label style={{ marginRight: '1.5rem' }}>
+            Front cover pages{' '}
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={frontCoverPageCount}
+              onChange={(e) => {
+                const next = Math.max(0, Math.min(10, Number(e.target.value)));
+                if (active) persistCoverCounts(active.transactionId, next, backCoverPageCount);
+                else setFrontCoverPageCount(next);
+              }}
+              style={{ width: '4rem' }}
+            />
+          </label>
+          <label>
+            Back cover pages{' '}
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={backCoverPageCount}
+              onChange={(e) => {
+                const next = Math.max(0, Math.min(10, Number(e.target.value)));
+                if (active) persistCoverCounts(active.transactionId, frontCoverPageCount, next);
+                else setBackCoverPageCount(next);
+              }}
+              style={{ width: '4rem' }}
+            />
+          </label>
+          {countsSavedNote && (
+            <span className="master-content-transfer-page__meta" style={{ marginLeft: '0.75rem' }}>
+              {countsSavedNote}
+            </span>
+          )}
+        </div>
+
+        {designerOpen && coverDesign && (
+          <CoverPageDesigner
+            transactionId={active.transactionId}
+            manuscriptName={active.manuscriptName}
+            initial={coverDesign}
+            frontCoverPageCount={frontCoverPageCount}
+            backCoverPageCount={backCoverPageCount}
+            onSaved={(saved) => {
+              setCoverDesign(saved);
+              setFrontCoverPageCount(
+                saved.design.frontCoverPageCount != null
+                  ? saved.design.frontCoverPageCount
+                  : saved.includeFrontCover
+                    ? 1
+                    : 0,
+              );
+              setBackCoverPageCount(
+                saved.design.backCoverPageCount != null
+                  ? saved.design.backCoverPageCount
+                  : saved.includeBackCover
+                    ? 1
+                    : 0,
+              );
+            }}
+            onDeleted={() => {
+              loadCoverDesign(active.transactionId);
+            }}
+            onClose={() => setDesignerOpen(false)}
+          />
+        )}
+
         {confirmed ? (
           <div className="master-content-transfer-page__status master-content-transfer-page__status--done">
             <p>
@@ -167,32 +337,6 @@ export default function ImportIdmlPage() {
                 onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
               />
             </label>
-
-            <div className="master-content-transfer-page__status">
-              <p>
-                <strong>Cover pages</strong> (added in InDesign, not part of the generated content/rough-work pages)
-              </p>
-              <label style={{ marginRight: '1.5rem' }}>
-                Front cover pages{' '}
-                <input
-                  type="number"
-                  min={0}
-                  value={frontCoverPageCount}
-                  onChange={(e) => setFrontCoverPageCount(Math.max(0, Number(e.target.value)))}
-                  style={{ width: '4rem' }}
-                />
-              </label>
-              <label>
-                Back cover pages{' '}
-                <input
-                  type="number"
-                  min={0}
-                  value={backCoverPageCount}
-                  onChange={(e) => setBackCoverPageCount(Math.max(0, Number(e.target.value)))}
-                  style={{ width: '4rem' }}
-                />
-              </label>
-            </div>
 
             <div className="master-content-transfer-page__status">
               <p>

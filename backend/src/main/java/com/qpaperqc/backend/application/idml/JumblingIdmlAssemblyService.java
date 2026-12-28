@@ -89,6 +89,15 @@ public class JumblingIdmlAssemblyService {
     }
 
     public byte[] assemble(byte[] donorBytes, JumblingRunCopy copy, int frontCoverPageCount, int backCoverPageCount) {
+        return assemble(donorBytes, copy, frontCoverPageCount, backCoverPageCount, null);
+    }
+
+    /**
+     * Assembles one jumbled copy while preserving (or replacing with freshly rendered, series-adapted)
+     * booklet front and back cover pages when {@code coverPages} is provided.
+     */
+    public byte[] assemble(byte[] donorBytes, JumblingRunCopy copy, int frontCoverPageCount, int backCoverPageCount,
+                           CoverPageDesignService.ResolvedCoverPages coverPages) {
         try {
             Map<String, byte[]> files = unzip(donorBytes);
 
@@ -153,12 +162,97 @@ public class JumblingIdmlAssemblyService {
             }
 
             List<String> finalSequence = new ArrayList<>();
-            frontCovers.forEach(s -> finalSequence.add(s.path()));
-            finalSequence.addAll(newContentSpreadPaths);
-            rest.forEach(s -> finalSequence.add(s.path()));
+            List<String> addedStoryIds = new ArrayList<>();
+            List<String> removedSpreadPaths = new ArrayList<>();
+            List<CoverPageItem> frontCoverItems = coverPages == null ? List.of() : coverPages.frontPageItems();
+            List<CoverPageItem> backCoverItems = coverPages == null ? List.of() : coverPages.backPageItems();
+            boolean hasDesignedFront = !frontCoverItems.isEmpty();
+            boolean hasDesignedBack = !backCoverItems.isEmpty();
 
+            String donorLayer = extractAttrFromSpreads(sortedSpreads, "ItemLayer=\"([^\"]*)\"", "uba");
+            String donorMaster = extractAttrFromSpreads(sortedSpreads, "AppliedMaster=\"([^\"]*)\"", "ubb");
+            String donorAltLayout = extractAttrFromSpreads(sortedSpreads, "AppliedAlternateLayout=\"([^\"]*)\"", "ub5");
+            int[] coverIdCounter = {0};
+            java.util.function.Function<String, String> nextCoverId = prefix -> {
+                String candidate;
+                do {
+                    candidate = prefix + String.format("%05x", ++coverIdCounter[0]);
+                } while (files.containsKey("Stories/Story_" + candidate + ".xml")
+                        || files.containsKey("Spreads/Spread_" + candidate + ".xml"));
+                return candidate;
+            };
+
+            if (hasDesignedFront) {
+                int replaceFront = Math.min(frontCovers.size(), frontCoverItems.size());
+                for (int i = 0; i < replaceFront; i++) {
+                    removedSpreadPaths.add(frontCovers.get(i).path());
+                }
+                TreeMap<String, byte[]> newCoverStories = new TreeMap<>();
+                List<String> frontBlobs = IdmlCoverPageBuilder.buildPagesFrames(
+                        frontCoverItems, coverPages.design().bilingual(), coverPages.design().series(),
+                        nextCoverId, newCoverStories, addedStoryIds);
+                newCoverStories.forEach(files::put);
+                for (String framesXml : frontBlobs) {
+                    if (!"uba".equals(donorLayer)) {
+                        framesXml = framesXml.replace("ItemLayer=\"uba\"", "ItemLayer=\"" + donorLayer + "\"");
+                    }
+                    String spreadId = nextCoverId.apply("cvrs");
+                    String pageId = nextCoverId.apply("cvrp");
+                    String spreadPath = "Spreads/Spread_" + spreadId + ".xml";
+                    files.put(spreadPath, IdmlTemplateGenerator.spreadXml(
+                            spreadId, pageId, "1", framesXml, 0, 1, true, donorMaster, donorAltLayout)
+                            .getBytes(StandardCharsets.UTF_8));
+                    finalSequence.add(spreadPath);
+                }
+                // Keep any remaining front spare slots (e.g. Page 2 empty page inside a 1-front cover!)
+                for (int i = replaceFront; i < frontCovers.size(); i++) {
+                    finalSequence.add(frontCovers.get(i).path());
+                }
+            } else {
+                frontCovers.forEach(s -> finalSequence.add(s.path()));
+            }
+
+            finalSequence.addAll(newContentSpreadPaths);
+
+            if (hasDesignedBack) {
+                int dropBackCount = Math.min(rest.size(), backCoverItems.size());
+                int keepRest = rest.size() - dropBackCount;
+                for (int i = 0; i < keepRest; i++) {
+                    finalSequence.add(rest.get(i).path());
+                }
+                for (int i = keepRest; i < rest.size(); i++) {
+                    removedSpreadPaths.add(rest.get(i).path());
+                }
+                TreeMap<String, byte[]> newCoverStories = new TreeMap<>();
+                List<String> backBlobs = IdmlCoverPageBuilder.buildPagesFrames(
+                        backCoverItems, coverPages.design().bilingual(), coverPages.design().series(),
+                        nextCoverId, newCoverStories, addedStoryIds);
+                newCoverStories.forEach(files::put);
+                for (String framesXml : backBlobs) {
+                    if (!"uba".equals(donorLayer)) {
+                        framesXml = framesXml.replace("ItemLayer=\"uba\"", "ItemLayer=\"" + donorLayer + "\"");
+                    }
+                    String spreadId = nextCoverId.apply("cvrs");
+                    String pageId = nextCoverId.apply("cvrp");
+                    String spreadPath = "Spreads/Spread_" + spreadId + ".xml";
+                    files.put(spreadPath, IdmlTemplateGenerator.spreadXml(
+                            spreadId, pageId, "1", framesXml, 0, 1, true, donorMaster, donorAltLayout)
+                            .getBytes(StandardCharsets.UTF_8));
+                    finalSequence.add(spreadPath);
+                }
+            } else {
+                rest.forEach(s -> finalSequence.add(s.path()));
+            }
+
+            removedSpreadPaths.forEach(files::remove);
             renumberSpreads(finalSequence, files);
             rewriteDesignmapSpreadOrder(files, finalSequence);
+            if (!addedStoryIds.isEmpty()) {
+                registerNewStoriesInDesignmap(files, addedStoryIds);
+            }
+            if (hasDesignedFront || hasDesignedBack) {
+                updateDesignmapSection(files, finalSequence);
+            }
 
             return writeIdmlZip(files);
         } catch (IOException e) {
@@ -1633,7 +1727,7 @@ public class JumblingIdmlAssemblyService {
 
     private void rewriteDesignmapSpreadOrder(Map<String, byte[]> files, List<String> orderedPaths) {
         String dm = new String(files.get("designmap.xml"), StandardCharsets.UTF_8);
-        dm = dm.replaceAll("\\t?<idPkg:Spread src=\"Spreads/Spread_[^\"]*\" />\\n?", "");
+        dm = dm.replaceAll("\\t?<idPkg:Spread src=\"Spreads/Spread_[^\"]*\"\\s*/>\\r?\\n?", "");
         StringBuilder regs = new StringBuilder();
         for (String path : orderedPaths) {
             regs.append("\t<idPkg:Spread src=\"").append(path).append("\" />\n");
@@ -1641,11 +1735,267 @@ public class JumblingIdmlAssemblyService {
         if (regs.length() > 0) {
             regs.setLength(regs.length() - 1);
         }
-        Matcher masterMatcher = Pattern.compile("<idPkg:MasterSpread src=\"[^\"]*\" />").matcher(dm);
+        Matcher masterMatcher = Pattern.compile("<idPkg:MasterSpread src=\"[^\"]*\"\\s*/>").matcher(dm);
         if (masterMatcher.find()) {
             dm = dm.substring(0, masterMatcher.end()) + "\n" + regs + dm.substring(masterMatcher.end());
         }
         files.put("designmap.xml", dm.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Ensures an already-assembled IDML file carries the latest series-adapted front and back
+     * cover pages — replacing spare/cover/rough-work outer pages in place (never overwriting a
+     * question content page, and keeping empty page 2 / rough-work page 31 intact).
+     */
+    public byte[] applyCoverPages(byte[] idmlBytes, String series, String header, String footer, int copyIndex,
+                                  CoverPageDesignService.ResolvedCoverPages baseCoverPages) {
+        if (baseCoverPages == null || !baseCoverPages.hasAny()) {
+            return idmlBytes;
+        }
+        try {
+            Map<String, byte[]> files = unzip(idmlBytes);
+            List<SpreadInfo> sortedSpreads = allSpreadsSortedByY(files);
+            if (sortedSpreads.isEmpty()) {
+                return idmlBytes;
+            }
+            String effectiveSeries = resolveCopySeries(series, copyIndex, baseCoverPages.design().availableSeries());
+            CoverPageDesign adapted = baseCoverPages.design().forSeries(effectiveSeries, header, footer);
+            CoverPageDesignService.ResolvedCoverPages adaptedResolved =
+                    new CoverPageDesignService.ResolvedCoverPages(baseCoverPages.includeFront(), baseCoverPages.includeBack(), adapted);
+            List<CoverPageItem> frontCoverItems = adaptedResolved.frontPageItems();
+            List<CoverPageItem> backCoverItems = adaptedResolved.backPageItems();
+
+            String donorLayer = extractAttrFromSpreads(sortedSpreads, "ItemLayer=\"([^\"]*)\"", "uba");
+            String donorMaster = extractAttrFromSpreads(sortedSpreads, "AppliedMaster=\"([^\"]*)\"", "ubb");
+            String donorAltLayout = extractAttrFromSpreads(sortedSpreads, "AppliedAlternateLayout=\"([^\"]*)\"", "ub5");
+
+            int[] coverIdCounter = {0};
+            java.util.function.Function<String, String> nextCoverId = prefix -> {
+                String candidate;
+                do {
+                    candidate = prefix + String.format("%05x", ++coverIdCounter[0]);
+                } while (files.containsKey("Stories/Story_" + candidate + ".xml")
+                        || files.containsKey("Spreads/Spread_" + candidate + ".xml"));
+                return candidate;
+            };
+
+            List<String> finalSequence = new ArrayList<>();
+            List<String> removedSpreadPaths = new ArrayList<>();
+            List<String> removedStoryIds = new ArrayList<>();
+            List<String> addedStoryIds = new ArrayList<>();
+
+            int startIdx = 0;
+            int endIdx = sortedSpreads.size();
+
+            if (!frontCoverItems.isEmpty()) {
+                int replacedFront = 0;
+                while (replacedFront < frontCoverItems.size() && startIdx < endIdx
+                        && isCoverOrSpareSpread(sortedSpreads.get(startIdx), files)) {
+                    SpreadInfo s = sortedSpreads.get(startIdx);
+                    removedSpreadPaths.add(s.path());
+                    collectCoverStoryIds(s.xml(), removedStoryIds);
+                    startIdx++;
+                    replacedFront++;
+                }
+                TreeMap<String, byte[]> newStories = new TreeMap<>();
+                List<String> frontBlobs = IdmlCoverPageBuilder.buildPagesFrames(
+                        frontCoverItems, adapted.bilingual(), adapted.series(),
+                        nextCoverId, newStories, addedStoryIds);
+                newStories.forEach(files::put);
+                for (String framesXml : frontBlobs) {
+                    if (!"uba".equals(donorLayer)) {
+                        framesXml = framesXml.replace("ItemLayer=\"uba\"", "ItemLayer=\"" + donorLayer + "\"");
+                    }
+                    String spreadId = nextCoverId.apply("cvrs");
+                    String pageId = nextCoverId.apply("cvrp");
+                    String spreadPath = "Spreads/Spread_" + spreadId + ".xml";
+                    files.put(spreadPath, IdmlTemplateGenerator.spreadXml(
+                            spreadId, pageId, "1", framesXml, 0, 1, true, donorMaster, donorAltLayout)
+                            .getBytes(StandardCharsets.UTF_8));
+                    finalSequence.add(spreadPath);
+                }
+            }
+
+            if (!backCoverItems.isEmpty()) {
+                int replacedBack = 0;
+                while (replacedBack < backCoverItems.size() && endIdx > startIdx
+                        && isCoverOrSpareSpread(sortedSpreads.get(endIdx - 1), files)) {
+                    SpreadInfo s = sortedSpreads.get(endIdx - 1);
+                    removedSpreadPaths.add(s.path());
+                    collectCoverStoryIds(s.xml(), removedStoryIds);
+                    endIdx--;
+                    replacedBack++;
+                }
+            }
+
+            for (int i = startIdx; i < endIdx; i++) {
+                finalSequence.add(sortedSpreads.get(i).path());
+            }
+
+            if (!backCoverItems.isEmpty()) {
+                TreeMap<String, byte[]> newStories = new TreeMap<>();
+                List<String> backBlobs = IdmlCoverPageBuilder.buildPagesFrames(
+                        backCoverItems, adapted.bilingual(), adapted.series(),
+                        nextCoverId, newStories, addedStoryIds);
+                newStories.forEach(files::put);
+                for (String framesXml : backBlobs) {
+                    if (!"uba".equals(donorLayer)) {
+                        framesXml = framesXml.replace("ItemLayer=\"uba\"", "ItemLayer=\"" + donorLayer + "\"");
+                    }
+                    String spreadId = nextCoverId.apply("cvrs");
+                    String pageId = nextCoverId.apply("cvrp");
+                    String spreadPath = "Spreads/Spread_" + spreadId + ".xml";
+                    files.put(spreadPath, IdmlTemplateGenerator.spreadXml(
+                            spreadId, pageId, "1", framesXml, 0, 1, true, donorMaster, donorAltLayout)
+                            .getBytes(StandardCharsets.UTF_8));
+                    finalSequence.add(spreadPath);
+                }
+            }
+
+            removedSpreadPaths.forEach(files::remove);
+            removeOldCoverStories(files, removedStoryIds);
+            renumberSpreads(finalSequence, files);
+            rewriteDesignmapSpreadOrder(files, finalSequence);
+            if (!addedStoryIds.isEmpty()) {
+                registerNewStoriesInDesignmap(files, addedStoryIds);
+            }
+            updateDesignmapSection(files, finalSequence);
+
+            return writeIdmlZip(files);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to apply cover pages to IDML copy", e);
+        }
+    }
+
+    private static boolean isCoverOrSpareSpread(SpreadInfo spread, Map<String, byte[]> files) {
+        Matcher frameMatcher = Pattern.compile("<TextFrame [^>]*ParentStory=\"([^\"]*)\"").matcher(spread.xml());
+        while (frameMatcher.find()) {
+            String storyId = frameMatcher.group(1);
+            if (storyId.startsWith("cvr")) {
+                continue;
+            }
+            byte[] storyBytes = files.get("Stories/Story_" + storyId + ".xml");
+            if (storyBytes == null) {
+                continue;
+            }
+            String storyXml = new String(storyBytes, StandardCharsets.UTF_8);
+            if (storyXml.contains("<Table ")) {
+                return false;
+            }
+            String qn = IdmlStemNumber.find(IdmlTemplateGenerator.withoutGroupHeadings(storyXml));
+            if (qn != null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void collectCoverStoryIds(String spreadXml, List<String> out) {
+        Matcher frameMatcher = Pattern.compile("<TextFrame [^>]*ParentStory=\"(cvr[^\"]*)\"").matcher(spreadXml);
+        while (frameMatcher.find()) {
+            out.add(frameMatcher.group(1));
+        }
+    }
+
+    private static void removeOldCoverStories(Map<String, byte[]> files, List<String> oldStoryIds) {
+        if (oldStoryIds.isEmpty()) {
+            return;
+        }
+        for (String sid : oldStoryIds) {
+            files.remove("Stories/Story_" + sid + ".xml");
+        }
+        String dm = new String(files.get("designmap.xml"), StandardCharsets.UTF_8);
+        for (String sid : oldStoryIds) {
+            dm = dm.replaceAll("\\t?<idPkg:Story src=\"Stories/Story_" + Pattern.quote(sid) + "\\.xml\"\\s*/>\\r?\\n?", "");
+        }
+        Matcher storyListMatcher = Pattern.compile("StoryList=\"([^\"]*)\"").matcher(dm);
+        if (storyListMatcher.find()) {
+            java.util.Set<String> drop = new java.util.HashSet<>(oldStoryIds);
+            String cleaned = java.util.Arrays.stream(storyListMatcher.group(1).trim().split("\\s+"))
+                    .filter(s -> !s.isBlank() && !drop.contains(s))
+                    .collect(java.util.stream.Collectors.joining(" "));
+            dm = dm.substring(0, storyListMatcher.start(1)) + cleaned + dm.substring(storyListMatcher.end(1));
+        }
+        files.put("designmap.xml", dm.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String resolveCopySeries(String requestedSeries, int copyIndex, List<String> availableSeries) {
+        if (requestedSeries != null && !requestedSeries.isBlank()) {
+            return requestedSeries.trim().toUpperCase();
+        }
+        List<String> list = (availableSeries == null || availableSeries.isEmpty())
+                ? List.of("A", "B", "C", "D")
+                : availableSeries;
+        if (copyIndex >= 1 && copyIndex <= list.size()) {
+            return list.get(copyIndex - 1);
+        }
+        return list.get(0);
+    }
+
+    private static String extractAttrFromSpreads(List<SpreadInfo> spreads, String regex, String fallback) {
+        Pattern p = Pattern.compile(regex);
+        for (SpreadInfo s : spreads) {
+            Matcher m = p.matcher(s.xml());
+            if (m.find() && !m.group(1).isBlank()) {
+                return m.group(1);
+            }
+        }
+        return fallback;
+    }
+
+    private static void registerNewStoriesInDesignmap(Map<String, byte[]> files, List<String> newStoryIds) {
+        String dm = new String(files.get("designmap.xml"), StandardCharsets.UTF_8);
+        StringBuilder storyRegs = new StringBuilder();
+        for (String sid : newStoryIds) {
+            storyRegs.append("\t<idPkg:Story src=\"Stories/Story_").append(sid).append(".xml\" />\n");
+        }
+        Matcher storyTag = Pattern.compile("(<idPkg:Story src=\"[^\"]*\"\\s*/>)").matcher(dm);
+        int insertAt = -1;
+        while (storyTag.find()) {
+            insertAt = storyTag.end();
+        }
+        if (insertAt >= 0) {
+            dm = dm.substring(0, insertAt) + "\n" + storyRegs.toString().stripTrailing() + dm.substring(insertAt);
+        } else {
+            Matcher spreadTag = Pattern.compile("(<idPkg:Spread src=\"[^\"]*\"\\s*/>)").matcher(dm);
+            int spreadEnd = -1;
+            while (spreadTag.find()) {
+                spreadEnd = spreadTag.end();
+            }
+            if (spreadEnd >= 0) {
+                dm = dm.substring(0, spreadEnd) + "\n" + storyRegs.toString().stripTrailing() + dm.substring(spreadEnd);
+            }
+        }
+        Matcher storyListMatcher = Pattern.compile("StoryList=\"([^\"]*)\"").matcher(dm);
+        if (storyListMatcher.find()) {
+            String updated = storyListMatcher.group(1).trim() + " " + String.join(" ", newStoryIds);
+            dm = dm.substring(0, storyListMatcher.start(1)) + updated + dm.substring(storyListMatcher.end(1));
+        }
+        files.put("designmap.xml", dm.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void updateDesignmapSection(Map<String, byte[]> files, List<String> finalSequence) {
+        if (finalSequence.isEmpty()) {
+            return;
+        }
+        String firstSpreadXml = new String(files.get(finalSequence.get(0)), StandardCharsets.UTF_8);
+        Matcher pageMatcher = PAGE_TAG.matcher(firstSpreadXml);
+        String firstPageId = pageMatcher.find() ? pageMatcher.group(1) : null;
+        int totalPages = finalSequence.size();
+
+        String dm = new String(files.get("designmap.xml"), StandardCharsets.UTF_8);
+        Matcher sectionMatcher = Pattern.compile("<Section Self=\"[^\"]*\"[^>]*/?>").matcher(dm);
+        if (sectionMatcher.find()) {
+            String oldSection = sectionMatcher.group(0);
+            String newSection = oldSection
+                    .replaceAll("Length=\"\\d+\"", "Length=\"" + totalPages + "\"")
+                    .replaceAll("AlternateLayoutLength=\"\\d+\"", "AlternateLayoutLength=\"" + totalPages + "\"");
+            if (firstPageId != null) {
+                newSection = newSection.replaceAll("PageStart=\"[^\"]*\"", Matcher.quoteReplacement("PageStart=\"" + firstPageId + "\""));
+            }
+            dm = dm.substring(0, sectionMatcher.start()) + newSection + dm.substring(sectionMatcher.end());
+            files.put("designmap.xml", dm.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     // ==================== plumbing ====================
