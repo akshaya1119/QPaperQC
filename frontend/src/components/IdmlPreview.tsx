@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PreviewData, PreviewQuestion, PreviewRun, PreviewText, ResolvedLayout, ResolvedQuestion } from '../api/idmlExport';
+import type { BookletSeries } from '../api/coverPages';
+import type { FolioConfig, FolioElementKey } from '../utils/folioConfig';
+import FolioFooterBand from './FolioFooterBand';
 import './IdmlPreview.css';
 
 /**
@@ -518,12 +521,31 @@ export default function IdmlPreview({
   zoom,
   showGuides = false,
   onResolvedLayout,
+  folioConfig = null,
+  folioSeries,
+  folioFrontCount,
+  folioTotalPages,
+  folioSelectedElement = null,
+  onSelectFolioElement,
+  folioInteractive = false,
+  hideSummary = false,
+  onlyPageIndex = null,
 }: {
   data: PreviewData;
   settings: PreviewSettings;
   zoom: number;
   showGuides?: boolean;
   onResolvedLayout?: (layout: ResolvedLayout) => void;
+  folioConfig?: FolioConfig | null;
+  folioSeries?: BookletSeries;
+  folioFrontCount?: number;
+  folioTotalPages?: number;
+  folioSelectedElement?: FolioElementKey | null;
+  onSelectFolioElement?: (key: FolioElementKey, pageType: 'odd' | 'even') => void;
+  folioInteractive?: boolean;
+  hideSummary?: boolean;
+  /** When set, renders only this 0-based content page (used by Single / Tabbed booklet view modes). */
+  onlyPageIndex?: number | null;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [measures, setMeasures] = useState<Record<number, PageMeasure>>({});
@@ -784,12 +806,14 @@ export default function IdmlPreview({
 
   return (
     <div className={`idml-preview${showGuides ? ' idml-preview--guides' : ''}`} ref={rootRef}>
-      <p className="idml-preview__summary">
-        {frontRoughPages > 0 ? `${frontRoughPages} front + ` : ''}
-        {pages.length} content page{pages.length === 1 ? '' : 's'}
-        {backRoughPages > 0 ? ` + ${backRoughPages} rough work` : ''}
-        {pagesOver > 0 ? ` — ${pagesOver} page${pagesOver === 1 ? '' : 's'} need attention (marked red)` : ' — every page fits'}
-      </p>
+      {!hideSummary && (
+        <p className="idml-preview__summary">
+          {frontRoughPages > 0 ? `${frontRoughPages} front + ` : ''}
+          {pages.length} content page{pages.length === 1 ? '' : 's'}
+          {backRoughPages > 0 ? ` + ${backRoughPages} rough work` : ''}
+          {pagesOver > 0 ? ` — ${pagesOver} page${pagesOver === 1 ? '' : 's'} need attention (marked red)` : ' — every page fits'}
+        </p>
+      )}
       <div className="idml-preview__pages" style={{ zoom }}>
         {pages.map((page, p) => {
           const m = measures[p];
@@ -950,11 +974,17 @@ export default function IdmlPreview({
               </div>
             );
           }
+          const effectiveFront = folioFrontCount ?? frontRoughPages;
+          const effectiveTotal = folioTotalPages ?? (pages.length + frontRoughPages + backRoughPages);
+          const physicalPageNum = p + 1 + effectiveFront;
+          if (onlyPageIndex != null && p !== onlyPageIndex) {
+            return null;
+          }
           return (
-            <div key={p} className="idml-preview__page-wrap">
+            <div key={p} className="idml-preview__page-wrap" data-booklet-page={physicalPageNum}>
               <div className={`idml-preview__label${bad ? ' idml-preview__label--bad' : ''}`}>
-                Page {p + 1 + frontRoughPages}
-                {frontRoughPages > 0 ? ` (content ${p + 1})` : ''} · {page.questions.length} question{page.questions.length === 1 ? '' : 's'}
+                Page {physicalPageNum}
+                {effectiveFront > 0 ? ` (content ${p + 1})` : ''} · {page.questions.length} question{page.questions.length === 1 ? '' : 's'}
                 {metrics && ` · ${metrics.utilizationPercent}% used (${metrics.occupiedHeight}/${metrics.availableHeight} pt, Q gap ${metrics.interQuestionSpacing} pt${metrics.questionToOptionSpacing != null ? `, Q→opt ${metrics.questionToOptionSpacing} pt` : ''}${metrics.betweenOptionsSpacing ? `, opts ${metrics.betweenOptionsSpacing} pt` : ''})`}
                 {m && m.over > 0 && ` · runs ${m.over} pt past the bottom margin`}
                 {m && m.overlaps.length > 0 && ` · ${m.overlaps.join(', ')}`}
@@ -972,6 +1002,23 @@ export default function IdmlPreview({
                   )}
                   {content}
                 </div>
+                {folioConfig && (
+                  <FolioFooterBand
+                    config={folioConfig}
+                    pageMeta={{
+                      physicalPage: physicalPageNum,
+                      totalPhysicalPages: effectiveTotal,
+                      role: 'content',
+                      frontCoverCount: effectiveFront,
+                    }}
+                    series={folioSeries ?? folioConfig.masterSeries}
+                    marginXPt={MARGIN_LR}
+                    showGuides={showGuides}
+                    selectedElement={folioSelectedElement}
+                    onSelectElement={onSelectFolioElement}
+                    interactive={folioInteractive}
+                  />
+                )}
               </div>
             </div>
           );

@@ -18,6 +18,8 @@ import {
 } from '../api/idmlExport';
 import './MasterContentTransferPage.css';
 import IdmlPreview, { type PreviewSettings } from '../components/IdmlPreview';
+import FolioCustomizer from '../components/FolioCustomizer';
+import { loadDocumentFolio, type AppliedDocumentFolio } from '../utils/folioConfig';
 import { compactPagePattern, expandPagePattern } from '../api/pageCountMasters';
 
 /**
@@ -66,6 +68,9 @@ export default function ExportIdmlPage() {
   // const [rebalancing, setRebalancing] = useState(false);
   // const [rebalanceMessage, setRebalanceMessage] = useState<string | null>(null);
   const [showValidationChecks, setShowValidationChecks] = useState(false);
+  // Optional Folio & Footer configuration applied to the active manuscript.
+  const [appliedFolio, setAppliedFolio] = useState<AppliedDocumentFolio | null>(null);
+  const [folioModalOpen, setFolioModalOpen] = useState(false);
 
   const loadManuscripts = async () => {
     setListError(null);
@@ -108,6 +113,7 @@ export default function ExportIdmlPage() {
     setPaperSpacing({ afterQuestion: '', afterOptions: '', between: '' });
     setOtherFontSize('');
     setTargetPagesText('');
+    setAppliedFolio(loadDocumentFolio(manuscript.transactionId));
     try {
       setLatestBatch(await getLatestMasterContentBatch(manuscript.transactionId));
       try {
@@ -215,6 +221,8 @@ export default function ExportIdmlPage() {
     // setRebalanceMessage(null);
     setShowValidationChecks(false);
     setTargetPagesText('');
+    setAppliedFolio(null);
+    setFolioModalOpen(false);
     loadManuscripts();
   };
 
@@ -807,6 +815,30 @@ export default function ExportIdmlPage() {
 
         {exportError && <p className="login-form__error">{exportError}</p>}
 
+        {latestBatch && (
+          <div className="master-content-transfer-page__status">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div>
+                <p>
+                  <strong>Folio &amp; Footer</strong>
+                </p>
+                <p className="master-content-transfer-page__meta">
+                  {appliedFolio
+                    ? `Applied${appliedFolio.presetName ? ` (${appliedFolio.presetName})` : ''} · Series ${appliedFolio.config.masterSeries} · Offset +${appliedFolio.config.styling.offsetBelowTextPt} pt`
+                    : 'No custom folio applied yet — configure subject/semester/code/series/year folio, page number, PTO & covers.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => setFolioModalOpen(true)}
+              >
+                {appliedFolio ? 'Edit Folio & Footer' : 'Customize Folio'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <button
           type="button"
           className="login-form__submit"
@@ -851,12 +883,46 @@ export default function ExportIdmlPage() {
           {previewError && <p className="login-form__error">{previewError}</p>}
           {formatInvalid && <p className="login-form__error">Fix the spacing values to update the preview.</p>}
           {previewData ? (
-            <IdmlPreview data={previewData} settings={previewSettings} zoom={zoom} showGuides={showGuides} onResolvedLayout={setResolvedLayout} />
+            <IdmlPreview
+              data={previewData}
+              settings={previewSettings}
+              zoom={zoom}
+              showGuides={showGuides}
+              onResolvedLayout={setResolvedLayout}
+              folioConfig={appliedFolio?.config ?? null}
+            />
           ) : (
             !previewError && <p className="master-content-transfer-page__meta">{latestBatch ? 'Drawing the pages…' : 'Transfer the manuscript first.'}</p>
           )}
         </div>
         </div>
+
+        {folioModalOpen && (
+          <div className="folio-modal-backdrop" onClick={() => setFolioModalOpen(false)}>
+            <div className="folio-modal" role="dialog" aria-label="Folio and Footer Customization" onClick={(e) => e.stopPropagation()}>
+              <div className="folio-modal__header">
+                <div>
+                  <h2>Folio &amp; Footer Customization</h2>
+                  <p className="folio-modal__subtitle">{active.manuscriptName} · {active.code}</p>
+                </div>
+                <button type="button" className="modal__close" onClick={() => setFolioModalOpen(false)} aria-label="Close">
+                  ×
+                </button>
+              </div>
+              <div className="folio-modal__body">
+                <FolioCustomizer
+                  lockDocument
+                  initialTransactionId={active.transactionId}
+                  documents={[{ transactionId: active.transactionId, label: active.manuscriptName, sublabel: active.code, subjectName: active.subjectName, code: active.code }]}
+                  onApplied={() => {
+                    setAppliedFolio(loadDocumentFolio(active.transactionId));
+                  }}
+                  onClose={() => setFolioModalOpen(false)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

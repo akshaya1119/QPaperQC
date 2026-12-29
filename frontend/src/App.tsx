@@ -6,6 +6,7 @@ import DefiningPriorityPage from './pages/DefiningPriorityPage';
 import DigitalTypingPage from './pages/DigitalTypingPage';
 import ErrorProcessingPage from './pages/ErrorProcessingPage';
 import ExportIdmlPage from './pages/ExportIdmlPage';
+import FolioCustomizationPage from './pages/FolioCustomizationPage';
 import ImportIdmlPage from './pages/ImportIdmlPage';
 import JumblingPage from './pages/JumblingPage';
 import LoginPage from './pages/LoginPage';
@@ -156,6 +157,16 @@ function App() {
           <ProtectedRoute>
             <AppShell title="Export to IDML" subtitle="Generate a real, populated IDML file from a manuscript's transferred master content.">
               <ExportIdmlPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/folio-customization"
+        element={
+          <ProtectedRoute>
+            <AppShell title="Folio & Footer Customization" subtitle="Configure page numbers, series, catch numbers, PTO indicators, odd/even layouts, and reusable footer presets.">
+              <FolioCustomizationPage />
             </AppShell>
           </ProtectedRoute>
         }

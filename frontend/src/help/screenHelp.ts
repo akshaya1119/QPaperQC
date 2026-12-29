@@ -330,6 +330,23 @@ export const SCREEN_HELP: Record<string, HelpTopic> = {
     title: 'Template Configuration',
     purpose: 'Coming soon — not available yet.',
   },
+  '/folio-customization': {
+    title: 'Folio & Footer Customization',
+    purpose:
+      'Designs complete page footers (folios) with custom footer text, auto-incrementing page numbers, series values, automatic or custom catch numbers, and independent odd/even PTO indicators.',
+    steps: [
+      'Pick a document (or Global / Default Template) and optionally load a saved Folio Preset.',
+      'Configure Footer Content, Page Number, Series, Catch Number, and PTO settings (including separate Odd Page PTO and Even Page PTO toggles).',
+      'Disable "Same Settings for Odd & Even Pages" to customize Odd and Even layouts, footer text, positions, and alignments independently.',
+      'Assign each element to Footer / Bottom Left, Bottom Centre, or Bottom Right and choose Left / Centre / Right alignment — multiple elements in one zone automatically avoid overlap.',
+      'Review the live A4 preview using the Odd Page, Even Page, or Spread tabs, then Save Folio Preset, Apply to Current Document, or Apply to All Pages.',
+    ],
+    notes: [
+      'Saved presets can be reused across any manuscript in the application.',
+      'Applied folios automatically appear in the Export to IDML live preview for that manuscript.',
+    ],
+  },
+
   'masters:template': {
     title: 'Template',
     purpose: 'Coming soon — not available yet.',

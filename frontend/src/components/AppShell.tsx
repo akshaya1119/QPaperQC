@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   CompressIcon,
   DashboardIcon,
+  FolioIcon,
   LockIcon,
   LogIcon,
   LogOutIcon,
@@ -144,6 +145,15 @@ const NAV_ITEMS: NavEntry[] = [
         adminOnly: false,
         // Reads an already-transferred Master Content batch and generates a real IDML file —
         // same write-path shape as Transfer to Master Content.
+        excludeRoles: ['MANAGEMENT', 'REVIEWER'],
+      },
+      {
+        to: '/folio-customization',
+        label: 'Folio & Footer',
+        icon: FolioIcon,
+        end: false,
+        adminOnly: false,
+        // Advanced Folio & Footer Customization — pairs with Export to IDML / booklet layout.
         excludeRoles: ['MANAGEMENT', 'REVIEWER'],
       },
       {
