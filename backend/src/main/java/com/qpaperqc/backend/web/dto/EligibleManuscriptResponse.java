@@ -5,6 +5,9 @@ public record EligibleManuscriptResponse(
         String groupName,
         String code,
         String manuscriptName,
-        String subjectName // decides which rules apply, e.g. no Relevant Questions for "Multiple"
+        String subjectName, // decides which rules apply, e.g. no Relevant Questions for "Multiple"
+        String errorProcessingStatus, // PENDING | PARTIAL | DONE
+        int rulesCheckedCount,
+        int totalRulesCount
 ) {
 }

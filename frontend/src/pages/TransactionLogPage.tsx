@@ -5,6 +5,7 @@ import {
   type TransactionLogSearchParams,
 } from '../api/transactionLogs';
 import Pager from '../components/Pager';
+import './TransactionLogPage.css';
 
 const ENTITY_TYPES = [
   'Group',
@@ -41,6 +42,10 @@ export default function TransactionLogPage() {
   const [afterText, setAfterText] = useState('');
 
   const [results, setResults] = useState<TransactionLog[] | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [entityFilter, setEntityFilter] = useState('all');
+  const [userFilter, setUserFilter] = useState('all');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -58,6 +63,10 @@ export default function TransactionLogPage() {
     try {
       const data = await searchTransactionLogsPage(params, pageIndex, size);
       setResults(data.items);
+      setTableSearch('');
+      setTypeFilter('all');
+      setEntityFilter('all');
+      setUserFilter('all');
       setPage(data.page);
       setPageSize(data.size);
       setTotalElements(data.totalElements);
@@ -111,12 +120,29 @@ export default function TransactionLogPage() {
     setBeforeText('');
     setAfterText('');
     setResults(null);
+    setTableSearch('');
+    setTypeFilter('all');
+    setEntityFilter('all');
+    setUserFilter('all');
     setApplied({});
     setPage(0);
     setTotalElements(0);
     setTotalPages(0);
     setError(null);
   };
+
+  const types = Array.from(new Set((results ?? []).map((r) => r.changeType).filter(Boolean))).sort();
+  const entities = Array.from(new Set((results ?? []).map((r) => r.entityType).filter(Boolean))).sort();
+  const users = Array.from(new Set((results ?? []).map((r) => r.changedByUsername).filter(Boolean))).sort();
+  const normalizedTableQuery = tableSearch.trim().toLowerCase();
+  const filteredResults = (results ?? []).filter((log) => {
+    if (typeFilter !== 'all' && log.changeType !== typeFilter) return false;
+    if (entityFilter !== 'all' && log.entityType !== entityFilter) return false;
+    if (userFilter !== 'all' && log.changedByUsername !== userFilter) return false;
+    if (!normalizedTableQuery) return true;
+    return [log.changeType, log.entityType, log.recordId, log.changedByUsername, log.beforeData, log.afterData]
+      .some((v) => (v ?? '').toLowerCase().includes(normalizedTableQuery));
+  });
 
   return (
     <div className="transaction-log-page">
@@ -176,37 +202,117 @@ export default function TransactionLogPage() {
             <p className="group-search-results__empty">No matching transactions found.</p>
           ) : (
             <>
-            {pager}
-            <table className="group-table transaction-log-page__table">
-              <thead>
-                <tr>
-                  <th>Changed at</th>
-                  <th>Type</th>
-                  <th>Changed</th>
-                  <th>Record ID</th>
-                  <th>Changed by</th>
-                  <th>Earlier data</th>
-                  <th>Changed data</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((log) => (
-                  <tr key={log.id}>
-                    <td>{new Date(log.changedAt).toLocaleString()}</td>
-                    <td>{log.changeType}</td>
-                    <td>{log.entityType}</td>
-                    <td className="transaction-log-page__record-id">{log.recordId}</td>
-                    <td>{log.changedByUsername}</td>
-                    <td>
-                      <pre className="transaction-log-page__json">{formatJson(log.beforeData)}</pre>
-                    </td>
-                    <td>
-                      <pre className="transaction-log-page__json">{formatJson(log.afterData)}</pre>
-                    </td>
-                  </tr>
+            <div className="transaction-log-page__table-toolbar">
+              <div className="transaction-log-page__search-wrap">
+                <svg className="transaction-log-page__search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"
+                  />
+                </svg>
+                <input
+                  type="search"
+                  className="transaction-log-page__table-search"
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  placeholder="Search in page (type, changed, record ID, user, data)…"
+                />
+              </div>
+              <select
+                className="transaction-log-page__filter-select"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Filter by change type"
+              >
+                <option value="all">All types</option>
+                {types.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+              <select
+                className="transaction-log-page__filter-select"
+                value={entityFilter}
+                onChange={(e) => setEntityFilter(e.target.value)}
+                aria-label="Filter by entity"
+              >
+                <option value="all">All changed</option>
+                {entities.map((ent) => (
+                  <option key={ent} value={ent}>
+                    {ent}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="transaction-log-page__filter-select"
+                value={userFilter}
+                onChange={(e) => setUserFilter(e.target.value)}
+                aria-label="Filter by user"
+              >
+                <option value="all">All users</option>
+                {users.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+              {(tableSearch || typeFilter !== 'all' || entityFilter !== 'all' || userFilter !== 'all') && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password transaction-log-page__clear-btn"
+                  onClick={() => {
+                    setTableSearch('');
+                    setTypeFilter('all');
+                    setEntityFilter('all');
+                    setUserFilter('all');
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {pager}
+            {filteredResults.length === 0 ? (
+              <p className="group-search-results__empty">No rows on this page match the current filter.</p>
+            ) : (
+              <table className="group-table transaction-log-page__table">
+                <thead>
+                  <tr>
+                    <th>S.N.</th>
+                    <th>Changed at</th>
+                    <th>Type</th>
+                    <th>Changed</th>
+                    <th>Record ID</th>
+                    <th>Changed by</th>
+                    <th>Earlier data</th>
+                    <th>Changed data</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredResults.map((log, index) => (
+                    <tr key={log.id}>
+                      <td>{page * pageSize + index + 1}</td>
+                      <td>{new Date(log.changedAt).toLocaleString()}</td>
+                      <td>{log.changeType}</td>
+                      <td>{log.entityType}</td>
+                      <td className="transaction-log-page__record-id">{log.recordId}</td>
+                      <td>{log.changedByUsername}</td>
+                      <td>
+                        <pre className="transaction-log-page__json">{formatJson(log.beforeData)}</pre>
+                      </td>
+                      <td>
+                        <pre className="transaction-log-page__json">{formatJson(log.afterData)}</pre>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
             {pager}
             </>
           )}

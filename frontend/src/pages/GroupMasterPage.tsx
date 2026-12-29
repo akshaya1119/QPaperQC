@@ -1,12 +1,14 @@
 import axios from 'axios';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { createGroup, listGroups, updateGroup, type GroupMaster } from '../api/groups';
 import AuthenticatedImage from '../components/AuthenticatedImage';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { SearchIcon } from '../components/icons';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 export default function GroupMasterPage() {
   const { user } = useAuth();
@@ -25,6 +27,9 @@ export default function GroupMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('Group', canEdit);
@@ -110,6 +115,37 @@ export default function GroupMasterPage() {
 
   const editingVersion = editingGroup ? versions[editingGroup.groupId] : undefined;
   const listRows = searchResults ?? groups;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter(
+      (group) =>
+        group.groupName.toLowerCase().includes(query) ||
+        group.groupCode.toLowerCase().includes(query) ||
+        (group.contact ?? '').toLowerCase().includes(query) ||
+        (group.address ?? '').toLowerCase().includes(query),
+    );
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -199,60 +235,95 @@ export default function GroupMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Groups'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Groups'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${groups.length} groups · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter groups"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching groups found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Logo</th>
-                    <th>Name</th>
-                    <th>Code</th>
-                    <th>Contact</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((group) => (
-                    <tr
-                      key={group.groupId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(group)}
-                    >
-                      <td>
-                        {group.logoUrl && (
-                          <AuthenticatedImage
-                            src={group.logoUrl}
-                            alt={`${group.groupName} logo`}
-                            className="group-table__logo"
-                          />
-                        )}
-                      </td>
-                      <td>{group.groupName}</td>
-                      <td>{group.groupCode}</td>
-                      <td>{group.contact}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[group.groupId] && <span className="version-pill">v{versions[group.groupId].version}</span>}
-                        </td>
-                      )}
-                      <td>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); selectSearchResult(group); }}>
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Logo</th>
+                      <th>Name</th>
+                      <th>Code</th>
+                      <th>Contact</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((group, index) => (
+                      <tr
+                        key={group.groupId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(group)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>
+                          {group.logoUrl && (
+                            <AuthenticatedImage
+                              src={group.logoUrl}
+                              alt={`${group.groupName} logo`}
+                              className="group-table__logo"
+                            />
+                          )}
+                        </td>
+                        <td>{group.groupName}</td>
+                        <td>{group.groupCode}</td>
+                        <td>{group.contact}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[group.groupId] && <span className="version-pill">v{versions[group.groupId].version}</span>}
+                          </td>
+                        )}
+                        <td>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); selectSearchResult(group); }}>
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -261,33 +332,76 @@ export default function GroupMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Groups</h2>
-            <span className="group-search-results__count">{groups.length} groups</span>
+            <h2>{isFiltered ? 'Search results' : 'Groups'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${groups.length} groups`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Logo</th>
-                <th>Name</th>
-                <th>Code</th>
-                <th>Contact</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((group) => (
-                <tr key={group.groupId}>
-                  <td>
-                    {group.logoUrl && (
-                      <AuthenticatedImage src={group.logoUrl} alt={`${group.groupName} logo`} className="group-table__logo" />
-                    )}
-                  </td>
-                  <td>{group.groupName}</td>
-                  <td>{group.groupCode}</td>
-                  <td>{group.contact}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter groups"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching groups found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Logo</th>
+                    <th>Name</th>
+                    <th>Code</th>
+                    <th>Contact</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((group, index) => (
+                    <tr key={group.groupId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>
+                        {group.logoUrl && (
+                          <AuthenticatedImage src={group.logoUrl} alt={`${group.groupName} logo`} className="group-table__logo" />
+                        )}
+                      </td>
+                      <td>{group.groupName}</td>
+                      <td>{group.groupCode}</td>
+                      <td>{group.contact}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

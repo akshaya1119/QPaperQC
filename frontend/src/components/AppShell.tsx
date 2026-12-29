@@ -107,16 +107,6 @@ const NAV_ITEMS: NavEntry[] = [
         excludeRoles: ['MANAGEMENT', 'REVIEWER'],
       },
       {
-        to: '/manuscript-qc',
-        label: 'Manuscript QC',
-        icon: QcIcon,
-        end: false,
-        adminOnly: false,
-        // Matches design spec §3's "Perform Manual QC Overrides" row: Administrator/Operator/Reviewer
-        // all have some form of access, Management has none.
-        excludeRoles: ['MANAGEMENT'],
-      },
-      {
         to: '/error-processing',
         label: 'Error Processing',
         icon: ReportsIcon,
@@ -125,6 +115,16 @@ const NAV_ITEMS: NavEntry[] = [
         // Error Rule Master plan's activation screen — same Administrator + Operator shape as
         // Digital Typing (the write path: pick a manuscript, pick rules, run the check).
         excludeRoles: ['MANAGEMENT', 'REVIEWER'],
+      },
+      {
+        to: '/manuscript-qc',
+        label: 'Manuscript QC',
+        icon: QcIcon,
+        end: false,
+        adminOnly: false,
+        // Matches design spec §3's "Perform Manual QC Overrides" row: Administrator/Operator/Reviewer
+        // all have some form of access, Management has none.
+        excludeRoles: ['MANAGEMENT'],
       },
       {
         to: '/master-content-transfer',

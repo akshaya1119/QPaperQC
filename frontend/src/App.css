@@ -474,24 +474,33 @@ main {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+  border: 1px solid var(--border);
 }
 
 .group-table th {
-  text-align: left;
-  font-size: 10.5px;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 12.5px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--text-muted);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
   padding: 8px 6px;
-  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-bottom: 2px solid var(--border);
   white-space: nowrap;
 }
 
 .group-table td {
-  text-align: left;
+  text-align: center;
+  vertical-align: middle;
   padding: 9px 6px;
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+}
+
+.group-table tbody tr:nth-child(even) {
+  background: var(--surface-2);
 }
 
 .group-table td button {
@@ -516,8 +525,8 @@ main {
   cursor: pointer;
 }
 
-.group-table__row--clickable:hover {
-  background: var(--surface-2);
+.group-table tbody tr.group-table__row--clickable:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
 .group-table__logo {
