@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   createErrorRule,
   listErrorRules,
@@ -9,9 +9,11 @@ import {
 import { listSeverities, type SeverityMaster } from '../api/severityMasters';
 import { useAuth } from '../auth/AuthContext';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 export default function ErrorRuleMasterPage() {
   const { user } = useAuth();
@@ -30,6 +32,9 @@ export default function ErrorRuleMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('Error Rule', canEdit);
 
@@ -118,6 +123,37 @@ export default function ErrorRuleMasterPage() {
   const editingVersion = editingRule ? versions[editingRule.ruleId] : undefined;
   const listRows = searchResults ?? rules;
 
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter(
+      (rule) =>
+        String(rule.displayOrder).includes(query) ||
+        rule.ruleName.toLowerCase().includes(query) ||
+        (rule.description ?? '').toLowerCase().includes(query) ||
+        (rule.severityName ?? '').toLowerCase().includes(query),
+    );
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
+
   return (
     <div className="group-master-page">
       {canEdit && (
@@ -200,54 +236,88 @@ export default function ErrorRuleMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Error Rules'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Error Rules'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${rules.length} rule${rules.length === 1 ? '' : 's'} · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter error rules"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching rules found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Order</th>
-                    <th>Name</th>
-                    <th>Description</th>
-                    <th>Severity</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((rule) => (
-                    <tr key={rule.ruleId} className="group-table__row--clickable" onClick={() => selectSearchResult(rule)}>
-                      <td>{rule.displayOrder}</td>
-                      <td>{rule.ruleName}</td>
-                      <td>{rule.description || '—'}</td>
-                      <td>{rule.severityName || '—'}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[rule.ruleId] && <span className="version-pill">v{versions[rule.ruleId].version}</span>}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(rule);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Name</th>
+                      <th>Description</th>
+                      <th>Severity</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((rule, index) => (
+                      <tr key={rule.ruleId} className="group-table__row--clickable" onClick={() => selectSearchResult(rule)}>
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{rule.ruleName}</td>
+                        <td>{rule.description || '—'}</td>
+                        <td>{rule.severityName || '—'}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[rule.ruleId] && <span className="version-pill">v{versions[rule.ruleId].version}</span>}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(rule);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -256,29 +326,71 @@ export default function ErrorRuleMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Error Rules</h2>
-            <span className="group-search-results__count">{rules.length} rules</span>
+            <h2>{isFiltered ? 'Search results' : 'Error Rules'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${rules.length} rules`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Severity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rules.map((rule) => (
-                <tr key={rule.ruleId}>
-                  <td>{rule.displayOrder}</td>
-                  <td>{rule.ruleName}</td>
-                  <td>{rule.description || '—'}</td>
-                  <td>{rule.severityName || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter error rules"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching rules found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Severity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((rule, index) => (
+                    <tr key={rule.ruleId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{rule.ruleName}</td>
+                      <td>{rule.description || '—'}</td>
+                      <td>{rule.severityName || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

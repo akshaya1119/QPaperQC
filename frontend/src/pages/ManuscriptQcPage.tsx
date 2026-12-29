@@ -5,6 +5,7 @@ import { listSubjects, type SubjectMaster } from '../api/subjects';
 import { getEligibleForReview, getLiveStatus, type EligibleForReview, type EligibleForReviewFilters } from '../api/manuscriptQc';
 import { downloadCorrectedQuestions } from '../api/manuscriptProcessing';
 import { useAuth } from '../auth/AuthContext';
+import Pager from '../components/Pager';
 import './ManuscriptQcPage.css';
 
 /** How often the results table refreshes itself after a search. */
@@ -26,6 +27,10 @@ export default function ManuscriptQcPage() {
   const [fileName, setFileName] = useState('');
 
   const [results, setResults] = useState<EligibleForReview[] | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'done' | 'warn' | 'ok' | 'none'>('all');
+  const [page, setPage] = useState(0); // 0-based
+  const [pageSize, setPageSize] = useState(25);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   /** The search on screen — each new search (even the same one again) restarts the 30 s refresh. */
@@ -61,6 +66,9 @@ export default function ManuscriptQcPage() {
     };
     try {
       setResults(await getEligibleForReview(filters));
+      setTableSearch('');
+      setStatusFilter('all');
+      setPage(0);
       setSearched(filters);
       setUpdatedAt(new Date());
     } catch {
@@ -70,10 +78,47 @@ export default function ManuscriptQcPage() {
     }
   };
 
-  // After a search, the rows' live status (Working on it, QC Done) refreshes every 30 seconds while
+  const normalizedQuery = tableSearch.trim().toLowerCase();
+  const filteredResults = (results ?? []).filter((m) => {
+    if (statusFilter === 'done' && !m.qcDoneAt) return false;
+    if (statusFilter === 'warn' && (m.qcDoneAt || m.missingQuestions == null || m.missingQuestions <= 0)) return false;
+    if (statusFilter === 'ok' && (m.qcDoneAt || m.missingQuestions == null || m.missingQuestions > 0)) return false;
+    if (statusFilter === 'none' && (m.qcDoneAt || m.missingQuestions != null)) return false;
+    if (!normalizedQuery) return true;
+    return [m.programName, m.subjectName, m.code, m.manuscriptName, m.qcOpenBy]
+      .some((v) => (v ?? '').toLowerCase().includes(normalizedQuery));
+  });
+
+  const totalElements = filteredResults.length;
+  const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / pageSize);
+  const currentPage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedResults = filteredResults.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+
+  const goToPage = (pageIndex: number) => {
+    const clamped = Math.min(Math.max(0, pageIndex), Math.max(0, totalPages - 1));
+    setPage(clamped);
+  };
+
+  const pager = (
+    <Pager
+      page={currentPage}
+      pageSize={pageSize}
+      totalElements={totalElements}
+      totalPages={totalPages}
+      shown={pagedResults.length}
+      disabled={searching}
+      onPageChange={goToPage}
+      onPageSizeChange={(size) => {
+        setPageSize(size);
+        setPage(0);
+      }}
+    />
+  );
+
+  // After a search, the visible rows' live status (Working on it, QC Done) refreshes every 30 seconds while
   // the page is in view — a cheap call, not the whole search. Search again (which restarts the 30 s)
   // to refresh everything, including the question counts in Paper status.
-  const shownIds = (results ?? []).map((m) => m.transactionId).join(',');
+  const shownIds = pagedResults.map((m) => m.transactionId).join(',');
   useEffect(() => {
     if (!shownIds) return;
     let cancelled = false;
@@ -169,9 +214,67 @@ export default function ManuscriptQcPage() {
             <p className="group-search-results__empty">No manuscripts with completed error checks match this search.</p>
           ) : (
             <>
+            <div className="manuscript-qc-page__table-toolbar">
+              <div className="manuscript-qc-page__table-search-wrap">
+                <svg className="manuscript-qc-page__search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"
+                  />
+                </svg>
+                <input
+                  type="search"
+                  className="manuscript-qc-page__table-search"
+                  value={tableSearch}
+                  onChange={(e) => {
+                    setTableSearch(e.target.value);
+                    setPage(0);
+                  }}
+                  placeholder="Search in table (program, subject, code, file, user)…"
+                />
+              </div>
+              <select
+                className="manuscript-qc-page__table-status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as 'all' | 'done' | 'warn' | 'ok' | 'none');
+                  setPage(0);
+                }}
+                aria-label="Filter by paper status"
+              >
+                <option value="all">All statuses</option>
+                <option value="done">QC Done</option>
+                <option value="warn">To fix in Paper QC</option>
+                <option value="ok">Numbering OK</option>
+                <option value="none">No status</option>
+              </select>
+              {(tableSearch || statusFilter !== 'all') && (
+                <button
+                  type="button"
+                  className="manuscript-qc-page__review-btn manuscript-qc-page__clear-btn"
+                  onClick={() => {
+                    setTableSearch('');
+                    setStatusFilter('all');
+                    setPage(0);
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredResults.length === 0 ? (
+              <p className="group-search-results__empty">No rows match the current table filter.</p>
+            ) : (
+            <>
+            {pager}
             <table className="group-table">
               <thead>
                 <tr>
+                  <th>S.N.</th>
                   <th>Program</th>
                   <th>Subject</th>
                   <th>Code</th>
@@ -183,8 +286,9 @@ export default function ManuscriptQcPage() {
                 </tr>
               </thead>
               <tbody>
-                {results.map((m) => (
+                {pagedResults.map((m, index) => (
                   <tr key={m.transactionId}>
+                    <td>{currentPage * pageSize + index + 1}</td>
                     <td>{m.programName ?? '—'}</td>
                     <td>{m.subjectName ?? '—'}</td>
                     <td>{m.code}</td>
@@ -236,27 +340,48 @@ export default function ManuscriptQcPage() {
                     <td className="manuscript-qc-page__review">
                       <button
                         type="button"
-                        className="manuscript-qc-page__review-btn"
+                        className="manuscript-qc-page__review-btn manuscript-qc-page__file-btn manuscript-qc-page__file-btn--excel"
                         onClick={() => downloadCorrected(m, 'excel')}
                         disabled={downloading !== null}
-                        title="Download the questions as corrected in Paper QC and Question QC"
+                        title={downloading === `${m.transactionId}:excel` ? 'Preparing Excel…' : 'Download corrected Excel'}
+                        aria-label="Download corrected Excel"
                       >
-                        {downloading === `${m.transactionId}:excel` ? 'Preparing…' : '↓ Excel'}
+                        {downloading === `${m.transactionId}:excel` ? (
+                          '…'
+                        ) : (
+                          <svg className="manuscript-qc-page__file-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#1D6F42" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" />
+                            <path fill="#10492B" d="M14 2v6h6l-6-6z" />
+                            <path fill="#FFFFFF" d="M8.2 18l2.1-3.3L8.3 11.5h1.8l1.2 2.1 1.2-2.1h1.7l-2 3.2 2.1 3.3h-1.8l-1.3-2.2-1.3 2.2H8.2z" />
+                          </svg>
+                        )}
                       </button>
                       <button
                         type="button"
-                        className="manuscript-qc-page__review-btn"
+                        className="manuscript-qc-page__review-btn manuscript-qc-page__file-btn manuscript-qc-page__file-btn--pdf"
                         onClick={() => downloadCorrected(m, 'pdf')}
                         disabled={downloading !== null}
-                        title="Download the questions as corrected in Paper QC and Question QC"
+                        title={downloading === `${m.transactionId}:pdf` ? 'Preparing PDF…' : 'Download corrected PDF'}
+                        aria-label="Download corrected PDF"
                       >
-                        {downloading === `${m.transactionId}:pdf` ? 'Preparing…' : '↓ PDF'}
+                        {downloading === `${m.transactionId}:pdf` ? (
+                          '…'
+                        ) : (
+                          <svg className="manuscript-qc-page__file-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#D32F2F" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" />
+                            <path fill="#9A1C1C" d="M14 2v6h6l-6-6z" />
+                            <text x="12" y="17.2" textAnchor="middle" fill="#FFFFFF" fontSize="6.5" fontWeight="700" fontFamily="Arial, sans-serif">PDF</text>
+                          </svg>
+                        )}
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {pager}
+            </>
+            )}
             {downloadError && <p className="login-form__error">{downloadError}</p>}
             <div className="manuscript-qc-page__ways">
               <p><strong>Paper QC</strong> — the whole paper: is every question there? Add any the extraction missed, then re-check the count.</p>

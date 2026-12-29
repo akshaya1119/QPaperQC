@@ -1,15 +1,17 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { listExamTypes } from '../api/examTypes';
 import { listGroups } from '../api/groups';
 import { createProgram, listPrograms, updateProgram, type ProgramMaster } from '../api/programs';
 import { listSessions } from '../api/sessions';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import SearchableSelect, { type SearchableSelectOption } from '../components/SearchableSelect';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 function toSortedOptions(items: { id: string; label: string }[]): SearchableSelectOption[] {
   return items
@@ -38,6 +40,9 @@ export default function ProgramMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('Program', canEdit);
 
@@ -120,6 +125,38 @@ export default function ProgramMasterPage() {
 
   const editingVersion = editingProgram ? versions[editingProgram.programId] : undefined;
   const listRows = searchResults ?? programs;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter(
+      (program) =>
+        program.programCode.toLowerCase().includes(query) ||
+        program.programName.toLowerCase().includes(query) ||
+        (program.groupName ?? '').toLowerCase().includes(query) ||
+        (program.sessionName ?? '').toLowerCase().includes(query) ||
+        (program.examTypeName ?? '').toLowerCase().includes(query),
+    );
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -222,62 +259,98 @@ export default function ProgramMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Programs'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Programs'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${programs.length} programs · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter programs"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching programs found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Name</th>
-                    <th>Group</th>
-                    <th>Session</th>
-                    <th>Exam Type</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((program) => (
-                    <tr
-                      key={program.programId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(program)}
-                    >
-                      <td className="dashboard-page__mono">{program.programCode}</td>
-                      <td>{program.programName}</td>
-                      <td>{program.groupName ?? '—'}</td>
-                      <td>{program.sessionName ?? '—'}</td>
-                      <td>{program.examTypeName ?? '—'}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[program.programId] && (
-                            <span className="version-pill">v{versions[program.programId].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(program);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Code</th>
+                      <th>Name</th>
+                      <th>Group</th>
+                      <th>Session</th>
+                      <th>Exam Type</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((program, index) => (
+                      <tr
+                        key={program.programId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(program)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td className="dashboard-page__mono">{program.programCode}</td>
+                        <td>{program.programName}</td>
+                        <td>{program.groupName ?? '—'}</td>
+                        <td>{program.sessionName ?? '—'}</td>
+                        <td>{program.examTypeName ?? '—'}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[program.programId] && (
+                              <span className="version-pill">v{versions[program.programId].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(program);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -286,31 +359,75 @@ export default function ProgramMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Programs</h2>
-            <span className="group-search-results__count">{programs.length} programs</span>
+            <h2>{isFiltered ? 'Search results' : 'Programs'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${programs.length} programs`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Group</th>
-                <th>Session</th>
-                <th>Exam Type</th>
-              </tr>
-            </thead>
-            <tbody>
-              {programs.map((program) => (
-                <tr key={program.programId}>
-                  <td className="dashboard-page__mono">{program.programCode}</td>
-                  <td>{program.programName}</td>
-                  <td>{program.groupName ?? '—'}</td>
-                  <td>{program.sessionName ?? '—'}</td>
-                  <td>{program.examTypeName ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter programs"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching programs found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Code</th>
+                    <th>Name</th>
+                    <th>Group</th>
+                    <th>Session</th>
+                    <th>Exam Type</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((program, index) => (
+                    <tr key={program.programId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td className="dashboard-page__mono">{program.programCode}</td>
+                      <td>{program.programName}</td>
+                      <td>{program.groupName ?? '—'}</td>
+                      <td>{program.sessionName ?? '—'}</td>
+                      <td>{program.examTypeName ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

@@ -20,6 +20,10 @@ export default function ManuscriptLogPage() {
   const [code, setCode] = useState('');
 
   const [results, setResults] = useState<ManuscriptProcessingTransaction[] | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [subjectFilter, setSubjectFilter] = useState('all');
+  const [userFilter, setUserFilter] = useState('all');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<ManuscriptProcessingTransaction | null>(null);
@@ -38,6 +42,10 @@ export default function ManuscriptLogPage() {
     try {
       const data = await searchManuscriptLogsPage(filters, pageIndex, size);
       setResults(data.items);
+      setTableSearch('');
+      setStatusFilter('all');
+      setSubjectFilter('all');
+      setUserFilter('all');
       setPage(data.page);
       setPageSize(data.size);
       setTotalElements(data.totalElements);
@@ -87,12 +95,29 @@ export default function ManuscriptLogPage() {
     setFileName('');
     setCode('');
     setResults(null);
+    setTableSearch('');
+    setStatusFilter('all');
+    setSubjectFilter('all');
+    setUserFilter('all');
     setApplied({});
     setPage(0);
     setTotalElements(0);
     setTotalPages(0);
     setError(null);
   };
+
+  const statuses = Array.from(new Set((results ?? []).map((t) => t.status).filter(Boolean))).sort();
+  const subjects = Array.from(new Set((results ?? []).map((t) => t.subjectName).filter(Boolean))).sort();
+  const users = Array.from(new Set((results ?? []).map((t) => t.uploadedBy).filter(Boolean))).sort();
+  const normalizedTableQuery = tableSearch.trim().toLowerCase();
+  const filteredResults = (results ?? []).filter((t) => {
+    if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+    if (subjectFilter !== 'all' && t.subjectName !== subjectFilter) return false;
+    if (userFilter !== 'all' && t.uploadedBy !== userFilter) return false;
+    if (!normalizedTableQuery) return true;
+    return [t.transactionId, t.code, t.subjectName, t.originalFileName, t.status, t.uploadedBy]
+      .some((v) => (v ?? '').toLowerCase().includes(normalizedTableQuery));
+  });
 
   return (
     <div className="manuscript-log-page">
@@ -142,37 +167,119 @@ export default function ManuscriptLogPage() {
             <p className="group-search-results__empty">No matching manuscripts found.</p>
           ) : (
             <>
-            {pager}
-            <table className="group-table manuscript-log-page__table">
-              <thead>
-                <tr>
-                  <th>Transaction ID</th>
-                  <th>Code</th>
-                  <th>Subject</th>
-                  <th>File</th>
-                  <th>Status</th>
-                  <th>Processed by</th>
-                  <th>Processed at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((t) => (
-                  <tr
-                    key={t.transactionId}
-                    className="group-table__row--clickable"
-                    onClick={() => setSelected(t)}
-                  >
-                    <td className="dashboard-page__mono">{t.transactionId}</td>
-                    <td>{t.code}</td>
-                    <td>{t.subjectName}</td>
-                    <td>{t.originalFileName}</td>
-                    <td>{t.status}</td>
-                    <td>{t.uploadedBy}</td>
-                    <td>{new Date(t.createdAt).toLocaleString()}</td>
-                  </tr>
+            <div className="manuscript-log-page__table-toolbar">
+              <div className="manuscript-log-page__search-wrap">
+                <svg className="manuscript-log-page__search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"
+                  />
+                </svg>
+                <input
+                  type="search"
+                  className="manuscript-log-page__table-search"
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  placeholder="Search in page (ID, code, subject, file, user)…"
+                />
+              </div>
+              <select
+                className="manuscript-log-page__status-filter"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter by status"
+              >
+                <option value="all">All statuses</option>
+                {statuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+              <select
+                className="manuscript-log-page__status-filter"
+                value={subjectFilter}
+                onChange={(e) => setSubjectFilter(e.target.value)}
+                aria-label="Filter by subject"
+              >
+                <option value="all">All subjects</option>
+                {subjects.map((subject) => (
+                  <option key={subject} value={subject}>
+                    {subject}
+                  </option>
+                ))}
+              </select>
+              {!isOperator && (
+                <select
+                  className="manuscript-log-page__status-filter"
+                  value={userFilter}
+                  onChange={(e) => setUserFilter(e.target.value)}
+                  aria-label="Filter by user"
+                >
+                  <option value="all">All users</option>
+                  {users.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(tableSearch || statusFilter !== 'all' || subjectFilter !== 'all' || userFilter !== 'all') && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password manuscript-log-page__clear-btn"
+                  onClick={() => {
+                    setTableSearch('');
+                    setStatusFilter('all');
+                    setSubjectFilter('all');
+                    setUserFilter('all');
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {pager}
+            {filteredResults.length === 0 ? (
+              <p className="group-search-results__empty">No rows on this page match the current filter.</p>
+            ) : (
+              <table className="group-table manuscript-log-page__table">
+                <thead>
+                  <tr>
+                    <th>S.N.</th>
+                    <th>Transaction ID</th>
+                    <th>Code</th>
+                    <th>Subject</th>
+                    <th>File</th>
+                    <th>Status</th>
+                    <th>Processed by</th>
+                    <th>Processed at</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredResults.map((t, index) => (
+                    <tr
+                      key={t.transactionId}
+                      className="group-table__row--clickable"
+                      onClick={() => setSelected(t)}
+                    >
+                      <td>{page * pageSize + index + 1}</td>
+                      <td className="dashboard-page__mono">{t.transactionId}</td>
+                      <td>{t.code}</td>
+                      <td>{t.subjectName}</td>
+                      <td>{t.originalFileName}</td>
+                      <td>{t.status}</td>
+                      <td>{t.uploadedBy}</td>
+                      <td>{new Date(t.createdAt).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
             {pager}
             </>
           )}

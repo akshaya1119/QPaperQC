@@ -1,37 +1,158 @@
 .manuscript-log-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 0.75rem;
 }
 
 .manuscript-log-page__filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  padding: 20px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 0.6rem;
+  align-items: end;
+  padding: 0.7rem 0.85rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 
+.manuscript-log-page__filters .login-form__field {
+  min-width: 0;
+  margin: 0;
+  gap: 0.25rem;
+}
+
+.manuscript-log-page__filters .login-form__field > span {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.manuscript-log-page__filters .login-form__field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 0.6rem;
+}
+
 .manuscript-log-page__actions {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: 0.5rem;
+}
+
+.manuscript-log-page__actions .login-form__submit,
+.manuscript-log-page__actions .login-form__toggle-password {
+  height: 36px;
+  padding: 0 0.95rem;
+  white-space: nowrap;
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .manuscript-log-page__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .manuscript-log-page__results {
-  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 12px 14px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow-x: auto;
 }
 
-.manuscript-log-page__table th,
-.manuscript-log-page__table td {
-  vertical-align: top;
+.manuscript-log-page__table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.manuscript-log-page__search-wrap {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 180px;
+  max-width: 400px;
+  display: flex;
+  align-items: center;
+}
+
+.manuscript-log-page__search-icon {
+  position: absolute;
+  left: 0.6rem;
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted, #667085);
+  pointer-events: none;
+}
+
+.manuscript-log-page__table-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 0.65rem 0 2rem;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.875rem;
+  background: var(--surface, #fff);
+  color: var(--text);
+}
+
+.manuscript-log-page__status-filter {
+  height: 34px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.875rem;
+  background: var(--surface, #fff);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.manuscript-log-page__clear-btn {
+  height: 34px;
+  padding: 0 0.75rem;
+  font-size: 0.85rem;
+}
+
+.manuscript-log-page .group-table.manuscript-log-page__table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--border, #d0d5dd);
+}
+
+.manuscript-log-page .group-table.manuscript-log-page__table th,
+.manuscript-log-page .group-table.manuscript-log-page__table td {
+  padding: 5px 8px;
+  border-right: 1px solid var(--border, #d0d5dd);
+  border-bottom: 1px solid var(--border, #d0d5dd);
+  text-align: center;
+  vertical-align: middle;
   white-space: nowrap;
+}
+
+.manuscript-log-page .group-table.manuscript-log-page__table th:last-child,
+.manuscript-log-page .group-table.manuscript-log-page__table td:last-child {
+  border-right: none;
+}
+
+.manuscript-log-page .group-table.manuscript-log-page__table thead th {
+  padding: 6px 8px;
+  background: #e9edf2;
+  color: #000000;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+  border-bottom: 2px solid #000000;
+}
+
+.manuscript-log-page .group-table.manuscript-log-page__table tbody tr:nth-child(even) td {
+  background: rgba(0, 0, 0, 0.025);
 }
 
 /* Wider than the global .modal--wide (520px) by default — the summary fields alone (program

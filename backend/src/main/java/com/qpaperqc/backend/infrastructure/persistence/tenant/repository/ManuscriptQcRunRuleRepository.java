@@ -28,4 +28,20 @@ public interface ManuscriptQcRunRuleRepository extends JpaRepository<ManuscriptQ
             ORDER BY rule_name
             """, nativeQuery = true)
     List<ManuscriptQcRunRule> findCurrentAsOfRun(@Param("runId") UUID runId);
+
+    /** Projection for {@link #countDistinctRulesPerTransaction()}. */
+    interface TransactionRuleCount {
+        String getTransactionId();
+        Long getRulesChecked();
+    }
+
+    /** Counts how many distinct catalog rules have been executed across all QC runs per manuscript. */
+    @Query(value = """
+            SELECT r.transaction_id AS transactionId,
+                   COUNT(DISTINCT rr.rule_id) AS rulesChecked
+            FROM manuscript_qc_runs r
+            JOIN manuscript_qc_run_rules rr ON rr.run_id = r.run_id
+            GROUP BY r.transaction_id
+            """, nativeQuery = true)
+    List<TransactionRuleCount> countDistinctRulesPerTransaction();
 }
