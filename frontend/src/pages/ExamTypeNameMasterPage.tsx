@@ -1,11 +1,13 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { createExamTypeName, listExamTypeNames, updateExamTypeName, type ExamTypeName } from '../api/examTypeNames';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 export default function ExamTypeNameMasterPage() {
   const { user } = useAuth();
@@ -20,6 +22,9 @@ export default function ExamTypeNameMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('Exam Type Name', canEdit);
 
@@ -84,6 +89,31 @@ export default function ExamTypeNameMasterPage() {
   const editingVersion = editing ? versions[editing.examTypeNameId] : undefined;
   const listRows = searchResults ?? examTypeNames;
 
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter((item) => item.name.toLowerCase().includes(query));
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
+
   return (
     <div className="group-master-page">
       {canEdit && (
@@ -133,54 +163,90 @@ export default function ExamTypeNameMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Exam Type Names'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Exam Type Names'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${examTypeNames.length} exam type names · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter exam type names"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching exam type names found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((item) => (
-                    <tr
-                      key={item.examTypeNameId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(item)}
-                    >
-                      <td>{item.name}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[item.examTypeNameId] && (
-                            <span className="version-pill">v{versions[item.examTypeNameId].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(item);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Name</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((item, index) => (
+                      <tr
+                        key={item.examTypeNameId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(item)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{item.name}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[item.examTypeNameId] && (
+                              <span className="version-pill">v{versions[item.examTypeNameId].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(item);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -189,23 +255,67 @@ export default function ExamTypeNameMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Exam Type Names</h2>
-            <span className="group-search-results__count">{examTypeNames.length} exam type names</span>
+            <h2>{isFiltered ? 'Search results' : 'Exam Type Names'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${examTypeNames.length} exam type names`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              {examTypeNames.map((item) => (
-                <tr key={item.examTypeNameId}>
-                  <td>{item.name}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter exam type names"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching exam type names found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Name</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((item, index) => (
+                    <tr key={item.examTypeNameId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{item.name}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createUser,
@@ -10,9 +10,11 @@ import {
   type UserRole,
 } from '../api/users';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './UserMasterPage.css';
 
 const ROLE_OPTIONS: UserRole[] = ['ADMINISTRATOR', 'OPERATOR', 'REVIEWER', 'MANAGEMENT'];
 
@@ -35,6 +37,9 @@ export default function UserMasterPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [resetTarget, setResetTarget] = useState<TenantUser | null>(null);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('User', canEdit);
 
@@ -106,6 +111,39 @@ export default function UserMasterPage() {
 
   const editingVersion = editingUser ? versions[editingUser.userId] : undefined;
   const listRows = searchResults ?? users;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter((target) => {
+      const statusText = target.active ? 'active' : 'inactive';
+      return (
+        target.username.toLowerCase().includes(query) ||
+        target.email.toLowerCase().includes(query) ||
+        target.role.toLowerCase().includes(query) ||
+        statusText.includes(query)
+      );
+    });
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -202,58 +240,94 @@ export default function UserMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Users'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Users'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${users.length} users · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="user-search-toolbar">
+              <div className="user-search-wrap">
+                <SearchIcon className="user-search-icon" />
+                <input
+                  type="search"
+                  className="user-search-input"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter users"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching users found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((target) => (
-                    <tr
-                      key={target.userId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(target)}
-                    >
-                      <td>{target.username}</td>
-                      <td>{target.email}</td>
-                      <td>{target.role}</td>
-                      <td>{target.active ? 'Active' : 'Inactive'}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[target.userId] && <span className="version-pill">v{versions[target.userId].version}</span>}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setResetTarget(target);
-                          }}
-                        >
-                          Reset Password
-                        </button>
-                      </td>
+              <>
+                <table className="group-table user-table--highlight">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Username</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((target, index) => (
+                      <tr
+                        key={target.userId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(target)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{target.username}</td>
+                        <td>{target.email}</td>
+                        <td>{target.role}</td>
+                        <td>{target.active ? 'Active' : 'Inactive'}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[target.userId] && <span className="version-pill">v{versions[target.userId].version}</span>}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setResetTarget(target);
+                            }}
+                          >
+                            Reset Password
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -262,29 +336,73 @@ export default function UserMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Users</h2>
-            <span className="group-search-results__count">{users.length} users</span>
+            <h2>{isFiltered ? 'Search results' : 'Users'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${users.length} users`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Username</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((target) => (
-                <tr key={target.userId}>
-                  <td>{target.username}</td>
-                  <td>{target.email}</td>
-                  <td>{target.role}</td>
-                  <td>{target.active ? 'Active' : 'Inactive'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="user-search-toolbar">
+            <div className="user-search-wrap">
+              <SearchIcon className="user-search-icon" />
+              <input
+                type="search"
+                className="user-search-input"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter users"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching users found.</p>
+          ) : (
+            <>
+              <table className="group-table user-table--highlight">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((target, index) => (
+                    <tr key={target.userId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{target.username}</td>
+                      <td>{target.email}</td>
+                      <td>{target.role}</td>
+                      <td>{target.active ? 'Active' : 'Inactive'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

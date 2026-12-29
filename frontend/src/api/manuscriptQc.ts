@@ -1,11 +1,16 @@
 import apiClient from './client';
 
+export type ErrorProcessingStatus = 'PENDING' | 'PARTIAL' | 'DONE';
+
 export interface EligibleManuscript {
   transactionId: string;
   groupName: string | null;
   code: string;
   manuscriptName: string;
   subjectName: string | null;
+  errorProcessingStatus: ErrorProcessingStatus;
+  rulesCheckedCount: number;
+  totalRulesCount: number;
 }
 
 export interface EligibleForReview {

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createPinnedOption,
@@ -8,9 +8,11 @@ import {
   type PinnedOptionMaster,
 } from '../api/pinnedOptions';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 // Position dropdown — only one option today ("Last"); more may be added later (per the user's
 // explicit note when this master was created), so this list is the one place to extend it.
@@ -48,6 +50,9 @@ export default function PinnedOptionMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('PinnedOption', canEdit);
 
@@ -117,6 +122,36 @@ export default function PinnedOptionMasterPage() {
 
   const editingVersion = editingOption ? versions[editingOption.pinnedOptionId] : undefined;
   const listRows = searchResults ?? pinnedOptions;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter(
+      (o) =>
+        o.optionText.toLowerCase().includes(query) ||
+        positionLabel(o.position).toLowerCase().includes(query) ||
+        languageLabel(o.language).toLowerCase().includes(query),
+    );
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -193,58 +228,94 @@ export default function PinnedOptionMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Pinned Options'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Pinned Options'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${pinnedOptions.length} pinned options · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter pinned options"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching pinned options found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Text</th>
-                    <th>Position</th>
-                    <th>Language</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((pinnedOption) => (
-                    <tr
-                      key={pinnedOption.pinnedOptionId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(pinnedOption)}
-                    >
-                      <td>{pinnedOption.optionText}</td>
-                      <td>{positionLabel(pinnedOption.position)}</td>
-                      <td>{languageLabel(pinnedOption.language)}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[pinnedOption.pinnedOptionId] && (
-                            <span className="version-pill">v{versions[pinnedOption.pinnedOptionId].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(pinnedOption);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Text</th>
+                      <th>Position</th>
+                      <th>Language</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((pinnedOption, index) => (
+                      <tr
+                        key={pinnedOption.pinnedOptionId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(pinnedOption)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{pinnedOption.optionText}</td>
+                        <td>{positionLabel(pinnedOption.position)}</td>
+                        <td>{languageLabel(pinnedOption.language)}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[pinnedOption.pinnedOptionId] && (
+                              <span className="version-pill">v{versions[pinnedOption.pinnedOptionId].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(pinnedOption);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -253,27 +324,71 @@ export default function PinnedOptionMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Pinned Options</h2>
-            <span className="group-search-results__count">{pinnedOptions.length} pinned options</span>
+            <h2>{isFiltered ? 'Search results' : 'Pinned Options'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${pinnedOptions.length} pinned options`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Text</th>
-                <th>Position</th>
-                <th>Language</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pinnedOptions.map((pinnedOption) => (
-                <tr key={pinnedOption.pinnedOptionId}>
-                  <td>{pinnedOption.optionText}</td>
-                  <td>{positionLabel(pinnedOption.position)}</td>
-                  <td>{languageLabel(pinnedOption.language)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter pinned options"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching pinned options found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Text</th>
+                    <th>Position</th>
+                    <th>Language</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((pinnedOption, index) => (
+                    <tr key={pinnedOption.pinnedOptionId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{pinnedOption.optionText}</td>
+                      <td>{positionLabel(pinnedOption.position)}</td>
+                      <td>{languageLabel(pinnedOption.language)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

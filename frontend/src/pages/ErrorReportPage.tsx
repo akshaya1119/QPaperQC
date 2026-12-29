@@ -14,6 +14,7 @@ import { listSubjects, type SubjectMaster } from '../api/subjects';
 import ManuscriptDocumentViewer, {
   type ManuscriptDocumentViewerHandle,
 } from '../components/ManuscriptDocumentViewer';
+import Pager from '../components/Pager';
 import './ErrorReportPage.css';
 
 type ColumnKey =
@@ -59,6 +60,10 @@ export default function ErrorReportPage() {
   const [runToDate, setRunToDate] = useState('');
 
   const [manuscripts, setManuscripts] = useState<ErrorReportManuscriptSummary[] | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [severityFilter, setSeverityFilter] = useState<'all' | 'critical' | 'high' | 'medium' | 'low'>('all');
+  const [page, setPage] = useState(0); // 0-based
+  const [pageSize, setPageSize] = useState(25);
   const [selected, setSelected] = useState<ErrorReportManuscriptSummary | null>(null);
   const [detailRows, setDetailRows] = useState<ErrorReportRow[] | null>(null);
 
@@ -127,6 +132,9 @@ export default function ErrorReportPage() {
     try {
       const found = await getErrorReportManuscripts(currentFilters());
       setManuscripts(found);
+      setTableSearch('');
+      setSeverityFilter('all');
+      setPage(0);
       if (found.length === 1) {
         await openManuscript(found[0]);
       }
@@ -147,6 +155,9 @@ export default function ErrorReportPage() {
     setRunFromDate('');
     setRunToDate('');
     setManuscripts(null);
+    setTableSearch('');
+    setSeverityFilter('all');
+    setPage(0);
     setSelected(null);
     setDetailRows(null);
     setRuleFilter('');
@@ -173,6 +184,39 @@ export default function ErrorReportPage() {
   };
 
   const showingList = manuscripts !== null && manuscripts.length > 1 && !selected;
+  const normalizedTableQuery = tableSearch.trim().toLowerCase();
+  const filteredManuscripts = (manuscripts ?? []).filter((m) => {
+    if (
+      severityFilter !== 'all' &&
+      !m.severityBreakdown.some((sc) => sc.severity.toLowerCase() === severityFilter && sc.count > 0)
+    ) {
+      return false;
+    }
+    if (!normalizedTableQuery) return true;
+    return [m.programName, m.subjectName, m.manuscriptName, m.code]
+      .some((v) => (v ?? '').toLowerCase().includes(normalizedTableQuery));
+  });
+
+  const totalElements = filteredManuscripts.length;
+  const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / pageSize);
+  const currentPage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedManuscripts = filteredManuscripts.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+
+  const pager = (
+    <Pager
+      page={currentPage}
+      pageSize={pageSize}
+      totalElements={totalElements}
+      totalPages={totalPages}
+      shown={pagedManuscripts.length}
+      disabled={searching}
+      onPageChange={(p) => setPage(Math.min(Math.max(0, p), Math.max(0, totalPages - 1)))}
+      onPageSizeChange={(size) => {
+        setPageSize(size);
+        setPage(0);
+      }}
+    />
+  );
 
   // Exports exactly what's currently on screen for this one manuscript — the rule filter and
   // column-visibility toggle are both client-side, so whatever's filtered out/hidden here is left
@@ -272,51 +316,113 @@ export default function ErrorReportPage() {
           <div className="error-report-page__results-header">
             <h3>Manuscripts</h3>
             <span className="error-report-page__count">
-              {manuscripts!.length} manuscripts match this search — select one to see its errors
+              {filteredManuscripts.length} of {manuscripts!.length} manuscripts — select one to see its errors
             </span>
           </div>
-          <div className="error-report-page__table-scroll">
-            <table className="group-table">
-              <thead>
-                <tr>
-                  <th>Program</th>
-                  <th>Subject</th>
-                  <th>Manuscript</th>
-                  <th>Code</th>
-                  <th>Run date</th>
-                  <th>Errors</th>
-                </tr>
-              </thead>
-              <tbody>
-                {manuscripts!.map((m) => (
-                  <tr
-                    key={m.transactionId}
-                    className="group-table__row--clickable"
-                    onClick={() => openManuscript(m)}
-                  >
-                    <td>{m.programName}</td>
-                    <td>{m.subjectName}</td>
-                    <td>{m.manuscriptName}</td>
-                    <td>{m.code}</td>
-                    <td>{new Date(m.runExecutedAt).toLocaleString()}</td>
-                    <td>
-                      <div className="error-report-page__severity-breakdown">
-                        <span className="error-report-page__error-count">{m.errorCount}</span>
-                        {m.severityBreakdown.map((sc) => (
-                          <span
-                            key={sc.severity}
-                            className={`error-report-page__severity error-report-page__severity--${sc.severity.toLowerCase()}`}
-                          >
-                            {sc.severity}: {sc.count}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="error-report-page__table-toolbar">
+            <div className="error-report-page__search-wrap">
+              <svg className="error-report-page__search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"
+                />
+              </svg>
+              <input
+                type="search"
+                className="error-report-page__table-search"
+                value={tableSearch}
+                onChange={(e) => {
+                  setTableSearch(e.target.value);
+                  setPage(0);
+                }}
+                placeholder="Search in table (program, subject, file, code)…"
+              />
+            </div>
+            <select
+              className="error-report-page__filter-select"
+              value={severityFilter}
+              onChange={(e) => {
+                setSeverityFilter(e.target.value as 'all' | 'critical' | 'high' | 'medium' | 'low');
+                setPage(0);
+              }}
+              aria-label="Filter by severity"
+            >
+              <option value="all">All severities</option>
+              <option value="critical">Has Critical</option>
+              <option value="high">Has High</option>
+              <option value="medium">Has Medium</option>
+              <option value="low">Has Low</option>
+            </select>
+            {(tableSearch || severityFilter !== 'all') && (
+              <button
+                type="button"
+                className="login-form__toggle-password error-report-page__clear-btn"
+                onClick={() => {
+                  setTableSearch('');
+                  setSeverityFilter('all');
+                  setPage(0);
+                }}
+              >
+                Clear
+              </button>
+            )}
           </div>
+          {filteredManuscripts.length === 0 ? (
+            <p className="group-search-results__empty">No manuscripts match the current filter.</p>
+          ) : (
+            <>
+              {pager}
+              <div className="error-report-page__table-scroll">
+                <table className="group-table error-report-page__list-table">
+                  <thead>
+                    <tr>
+                      <th>S.N.</th>
+                      <th>Program</th>
+                      <th>Subject</th>
+                      <th>Manuscript</th>
+                      <th>Code</th>
+                      <th>Run date</th>
+                      <th>Errors</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedManuscripts.map((m, index) => (
+                      <tr
+                        key={m.transactionId}
+                        className="group-table__row--clickable"
+                        onClick={() => openManuscript(m)}
+                      >
+                        <td>{currentPage * pageSize + index + 1}</td>
+                        <td>{m.programName}</td>
+                        <td>{m.subjectName}</td>
+                        <td>{m.manuscriptName}</td>
+                        <td>{m.code}</td>
+                        <td>{new Date(m.runExecutedAt).toLocaleString()}</td>
+                        <td>
+                          <div className="error-report-page__severity-breakdown">
+                            <span className="error-report-page__error-count">{m.errorCount}</span>
+                            {m.severityBreakdown.map((sc) => (
+                              <span
+                                key={sc.severity}
+                                className={`error-report-page__severity error-report-page__severity--${sc.severity.toLowerCase()}`}
+                              >
+                                {sc.severity}: {sc.count}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {pager}
+            </>
+          )}
         </div>
       )}
 

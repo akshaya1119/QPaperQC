@@ -1,12 +1,14 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { createExamType, listExamTypes, updateExamType, type ExamType } from '../api/examTypes';
 import { listExamTypeNames } from '../api/examTypeNames';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 export default function ExamTypeMasterPage() {
   const { user } = useAuth();
@@ -25,6 +27,9 @@ export default function ExamTypeMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('Examination Type', canEdit);
 
@@ -109,6 +114,39 @@ export default function ExamTypeMasterPage() {
 
   const editingVersion = editingExamType ? versions[editingExamType.examTypeId] : undefined;
   const listRows = searchResults ?? examTypes;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter((examType) => {
+      const negativeText = examType.negativeMarking === 'Y' ? 'yes' : 'no';
+      return (
+        examType.examTypeName.toLowerCase().includes(query) ||
+        `${examType.durationMinutes} min`.includes(query) ||
+        examType.markingScheme.toLowerCase().includes(query) ||
+        negativeText.includes(query)
+      );
+    });
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -197,60 +235,96 @@ export default function ExamTypeMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Exam Types'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Exam Types'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${examTypes.length} exam types · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter exam types"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching exam types found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Duration</th>
-                    <th>Marking Scheme</th>
-                    <th>Negative Marking</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((examType) => (
-                    <tr
-                      key={examType.examTypeId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(examType)}
-                    >
-                      <td>{examType.examTypeName}</td>
-                      <td className="dashboard-page__mono">{examType.durationMinutes} min</td>
-                      <td>{examType.markingScheme}</td>
-                      <td>{examType.negativeMarking === 'Y' ? 'Yes' : 'No'}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[examType.examTypeId] && (
-                            <span className="version-pill">v{versions[examType.examTypeId].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(examType);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Name</th>
+                      <th>Duration</th>
+                      <th>Marking Scheme</th>
+                      <th>Negative Marking</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((examType, index) => (
+                      <tr
+                        key={examType.examTypeId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(examType)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{examType.examTypeName}</td>
+                        <td className="dashboard-page__mono">{examType.durationMinutes} min</td>
+                        <td>{examType.markingScheme}</td>
+                        <td>{examType.negativeMarking === 'Y' ? 'Yes' : 'No'}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[examType.examTypeId] && (
+                              <span className="version-pill">v{versions[examType.examTypeId].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(examType);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -259,29 +333,73 @@ export default function ExamTypeMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Exam Types</h2>
-            <span className="group-search-results__count">{examTypes.length} exam types</span>
+            <h2>{isFiltered ? 'Search results' : 'Exam Types'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${examTypes.length} exam types`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Duration</th>
-                <th>Marking Scheme</th>
-                <th>Negative Marking</th>
-              </tr>
-            </thead>
-            <tbody>
-              {examTypes.map((examType) => (
-                <tr key={examType.examTypeId}>
-                  <td>{examType.examTypeName}</td>
-                  <td className="dashboard-page__mono">{examType.durationMinutes} min</td>
-                  <td>{examType.markingScheme}</td>
-                  <td>{examType.negativeMarking === 'Y' ? 'Yes' : 'No'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter exam types"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching exam types found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Name</th>
+                    <th>Duration</th>
+                    <th>Marking Scheme</th>
+                    <th>Negative Marking</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((examType, index) => (
+                    <tr key={examType.examTypeId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{examType.examTypeName}</td>
+                      <td className="dashboard-page__mono">{examType.durationMinutes} min</td>
+                      <td>{examType.markingScheme}</td>
+                      <td>{examType.negativeMarking === 'Y' ? 'Yes' : 'No'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

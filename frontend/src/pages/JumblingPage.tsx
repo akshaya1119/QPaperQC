@@ -33,6 +33,7 @@ import {
 } from '../api/jumbling';
 import { lcm, letters, range, ruleOrder } from '../utils/jumblingCycles';
 import JumbledBookletPreviewModal from '../components/JumbledBookletPreviewModal';
+import Pager from '../components/Pager';
 import './MasterContentTransferPage.css';
 
 type LogicChoice = 'LOGIC1' | 'LOGIC2' | 'LOGIC3' | 'EXCEL';
@@ -145,6 +146,8 @@ export default function JumblingPage() {
   const [listError, setListError] = useState<string | null>(null);
   const [listLoading, setListLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0); // 0-based
+  const [pageSize, setPageSize] = useState(25);
   const [acceptedByTransactionId, setAcceptedByTransactionId] = useState<Record<string, boolean>>({});
 
   // Answer Keys popup (opened from the list, per manuscript) — master key upload + per-copy generate.
@@ -203,6 +206,7 @@ export default function JumblingPage() {
     try {
       const list = await getEligibleManuscripts();
       setManuscripts(list);
+      setPage(0);
       // Best-effort: figure out which manuscripts already have an accepted jumbling run, so the
       // "Keys" button can be enabled/disabled per row without a click-through.
       const entries = await Promise.all(
@@ -236,6 +240,32 @@ export default function JumblingPage() {
       m.manuscriptName.toLowerCase().includes(query)
     );
   });
+
+  const totalElements = filteredManuscripts.length;
+  const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / pageSize);
+  const currentPage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedManuscripts = filteredManuscripts.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+
+  const goToPage = (pageIndex: number) => {
+    const clamped = Math.min(Math.max(0, pageIndex), Math.max(0, totalPages - 1));
+    setPage(clamped);
+  };
+
+  const pager = (
+    <Pager
+      page={currentPage}
+      pageSize={pageSize}
+      totalElements={totalElements}
+      totalPages={totalPages}
+      shown={pagedManuscripts.length}
+      disabled={listLoading}
+      onPageChange={goToPage}
+      onPageSizeChange={(size) => {
+        setPageSize(size);
+        setPage(0);
+      }}
+    />
+  );
 
   const [latestExport, setLatestExport] = useState<JumblingExportSummary | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -1124,7 +1154,10 @@ export default function JumblingPage() {
           className="master-content-transfer-page__search"
           placeholder="Search by group, code, or manuscript name"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
         />
         <button type="button" className="login-form__toggle-password" onClick={loadManuscripts} disabled={listLoading}>
           {listLoading ? 'Refreshing…' : 'Refresh'}
@@ -1138,38 +1171,61 @@ export default function JumblingPage() {
           {filteredManuscripts.length === 0 ? (
             <p className="group-search-results__empty">No manuscripts are ready for jumbling yet.</p>
           ) : (
-            <table className="group-table">
-              <thead>
-                <tr>
-                  <th>Group</th>
-                  <th>Code</th>
-                  <th>Manuscript Name</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredManuscripts.map((m) => (
-                  <tr key={m.transactionId} className="group-table__row--clickable" onClick={() => openManuscript(m)}>
-                    <td>{m.groupName ?? '—'}</td>
-                    <td>{m.code}</td>
-                    <td>{m.manuscriptName}</td>
-                    <td>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); openManuscript(m); }} style={{ marginRight: '0.5rem' }}>
-                        Open
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!acceptedByTransactionId[m.transactionId]}
-                        title={acceptedByTransactionId[m.transactionId] ? undefined : 'Accept a jumbling run first'}
-                        onClick={(e) => { e.stopPropagation(); openKeysModal(m); }}
-                      >
-                        Keys
-                      </button>
-                    </td>
+            <>
+              {pager}
+              <table className="group-table master-content-transfer-page__list-table">
+                <thead>
+                  <tr>
+                    <th>S.N.</th>
+                    <th>Group</th>
+                    <th>Code</th>
+                    <th>Manuscript Name</th>
+                    <th>Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pagedManuscripts.map((m, index) => (
+                    <tr key={m.transactionId} className="group-table__row--clickable" onClick={() => openManuscript(m)}>
+                      <td>{currentPage * pageSize + index + 1}</td>
+                      <td>{m.groupName ?? '—'}</td>
+                      <td>{m.code}</td>
+                      <td>{m.manuscriptName}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="master-content-transfer-page__action-icon-btn"
+                          title="Open"
+                          aria-label="Open"
+                          onClick={(e) => { e.stopPropagation(); openManuscript(m); }}
+                          style={{ marginRight: '0.4rem' }}
+                        >
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          className="master-content-transfer-page__action-icon-btn"
+                          disabled={!acceptedByTransactionId[m.transactionId]}
+                          title={acceptedByTransactionId[m.transactionId] ? 'Answer Keys' : 'Accept a jumbling run first'}
+                          aria-label={acceptedByTransactionId[m.transactionId] ? 'Answer Keys' : 'Accept a jumbling run first'}
+                          onClick={(e) => { e.stopPropagation(); openKeysModal(m); }}
+                        >
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="7.5" cy="15.5" r="4.5" />
+                            <path d="M10.8 12.2L21 2" />
+                            <path d="M17 6l3 3" />
+                            <path d="M14.5 8.5l2.5 2.5" />
+                          </svg>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {pager}
+            </>
           )}
         </div>
       )}

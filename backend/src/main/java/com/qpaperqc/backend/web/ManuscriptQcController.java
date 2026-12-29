@@ -336,10 +336,24 @@ public class ManuscriptQcController {
 
     @GetMapping("/eligible")
     public List<EligibleManuscriptResponse> eligible() {
+        int totalRules = manuscriptQcService.countTotalErrorRules();
+        Map<String, Integer> checkedByTx = manuscriptQcService.getRulesCheckedCountsByTransaction();
         return manuscriptQcService.findEligible().stream()
-                .map(t -> new EligibleManuscriptResponse(
-                        t.getTransactionId(), manuscriptQcService.resolveGroupName(t), t.getCode(), t.getOriginalFileName(),
-                        subjectMasterRepository.findById(t.getSubjectId()).map(s -> s.getSubjectName()).orElse(null)))
+                .map(t -> {
+                    int checked = checkedByTx.getOrDefault(t.getTransactionId(), 0);
+                    String status = checked <= 0
+                            ? "PENDING"
+                            : (totalRules > 0 && checked >= totalRules ? "DONE" : "PARTIAL");
+                    return new EligibleManuscriptResponse(
+                            t.getTransactionId(),
+                            manuscriptQcService.resolveGroupName(t),
+                            t.getCode(),
+                            t.getOriginalFileName(),
+                            subjectMasterRepository.findById(t.getSubjectId()).map(s -> s.getSubjectName()).orElse(null),
+                            status,
+                            checked,
+                            totalRules);
+                })
                 .toList();
     }
 

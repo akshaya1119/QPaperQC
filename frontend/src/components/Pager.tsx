@@ -1,9 +1,10 @@
-const PAGE_SIZES = [25, 50, 100, 200];
+const DEFAULT_PAGE_SIZES = [25, 50, 100, 200];
 
 interface Props {
   /** 0-based index of the page being shown. */
   page: number;
   pageSize: number;
+  pageSizes?: number[];
   totalElements: number;
   totalPages: number;
   /** How many rows the current page holds (for the "1–50 of 187" text). */
@@ -17,6 +18,7 @@ interface Props {
 export default function Pager({
   page,
   pageSize,
+  pageSizes = DEFAULT_PAGE_SIZES,
   totalElements,
   totalPages,
   shown,
@@ -57,7 +59,7 @@ export default function Pager({
       <label className="pager__size">
         <span>Rows per page</span>
         <select value={pageSize} onChange={(e) => onPageSizeChange(Number(e.target.value))} disabled={disabled}>
-          {PAGE_SIZES.map((n) => (
+          {pageSizes.map((n) => (
             <option key={n} value={n}>
               {n}
             </option>

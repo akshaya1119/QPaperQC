@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createPaperConfig,
@@ -8,9 +8,11 @@ import {
   type PaperConfigMaster,
 } from '../api/paperConfigs';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 // Closed set per the user's explicit spec — widen here (and the backend's PaperType enum + V25
 // migration CHECK constraint) if more paper types are ever needed.
@@ -44,6 +46,9 @@ export default function PaperConfigMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('PaperConfig', canEdit);
 
@@ -129,6 +134,38 @@ export default function PaperConfigMasterPage() {
 
   const editingVersion = editingConfig ? versions[editingConfig.paperConfigId] : undefined;
   const listRows = searchResults ?? configs;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter(
+      (c) =>
+        c.code.toLowerCase().includes(query) ||
+        c.configName.toLowerCase().includes(query) ||
+        String(c.numberOfQuestions).includes(query) ||
+        String(c.numberOfOptions).includes(query) ||
+        paperTypeLabel(c.paperType).toLowerCase().includes(query),
+    );
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -235,62 +272,98 @@ export default function PaperConfigMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Paper Configs'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Paper Configs'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${configs.length} paper configs · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter paper configs"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching paper configs found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Config Name</th>
-                    <th># Questions</th>
-                    <th># Options</th>
-                    <th>Paper Type</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((config) => (
-                    <tr
-                      key={config.paperConfigId}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(config)}
-                    >
-                      <td>{config.code}</td>
-                      <td>{config.configName}</td>
-                      <td>{config.numberOfQuestions}</td>
-                      <td>{config.numberOfOptions}</td>
-                      <td>{paperTypeLabel(config.paperType)}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[config.paperConfigId] && (
-                            <span className="version-pill">v{versions[config.paperConfigId].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(config);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Code</th>
+                      <th>Config Name</th>
+                      <th># Questions</th>
+                      <th># Options</th>
+                      <th>Paper Type</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((config, index) => (
+                      <tr
+                        key={config.paperConfigId}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(config)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{config.code}</td>
+                        <td>{config.configName}</td>
+                        <td>{config.numberOfQuestions}</td>
+                        <td>{config.numberOfOptions}</td>
+                        <td>{paperTypeLabel(config.paperType)}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[config.paperConfigId] && (
+                              <span className="version-pill">v{versions[config.paperConfigId].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(config);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -299,31 +372,75 @@ export default function PaperConfigMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Paper Configs</h2>
-            <span className="group-search-results__count">{configs.length} paper configs</span>
+            <h2>{isFiltered ? 'Search results' : 'Paper Configs'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${configs.length} paper configs`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Config Name</th>
-                <th># Questions</th>
-                <th># Options</th>
-                <th>Paper Type</th>
-              </tr>
-            </thead>
-            <tbody>
-              {configs.map((config) => (
-                <tr key={config.paperConfigId}>
-                  <td>{config.code}</td>
-                  <td>{config.configName}</td>
-                  <td>{config.numberOfQuestions}</td>
-                  <td>{config.numberOfOptions}</td>
-                  <td>{paperTypeLabel(config.paperType)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter paper configs"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching paper configs found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Code</th>
+                    <th>Config Name</th>
+                    <th># Questions</th>
+                    <th># Options</th>
+                    <th>Paper Type</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((config, index) => (
+                    <tr key={config.paperConfigId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{config.code}</td>
+                      <td>{config.configName}</td>
+                      <td>{config.numberOfQuestions}</td>
+                      <td>{config.numberOfOptions}</td>
+                      <td>{paperTypeLabel(config.paperType)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

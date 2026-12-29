@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   createSubject,
   listSubjects,
@@ -7,9 +7,12 @@ import {
   type SubjectMaster,
 } from '../api/subjects';
 import { useAuth } from '../auth/AuthContext';
+import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 /** Subject catalog backing the Receiving Manuscript dropdown — Administrator-managed,
  * never deleted, only versioned. */
@@ -25,6 +28,9 @@ export default function SubjectMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('Subject', canEdit);
 
@@ -74,6 +80,31 @@ export default function SubjectMasterPage() {
 
   const editingVersion = editing ? versions[editing.subjectId] : undefined;
 
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return subjects;
+    return subjects.filter((s) => s.subjectName.toLowerCase().includes(query));
+  }, [subjects, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = filterText.trim() !== '';
+
   return (
     <div className="group-master-page">
       {canEdit && (
@@ -113,52 +144,92 @@ export default function SubjectMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>Subjects</h2>
+              <h2>{isFiltered ? 'Search results' : 'Subjects'}</h2>
               <span className="group-search-results__count">
-                {subjects.length} subject{subjects.length === 1 ? '' : 's'} · never deleted, only versioned
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                  : `${subjects.length} subject${subjects.length === 1 ? '' : 's'} · never deleted, only versioned`}
               </span>
             </div>
-            {subjects.length === 0 ? (
-              <p className="group-search-results__empty">No subjects defined yet.</p>
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter subjects"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
+              <p className="group-search-results__empty">
+                {isFiltered ? 'No matching subjects found.' : 'No subjects defined yet.'}
+              </p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {subjects.map((subject) => (
-                    <tr
-                      key={subject.subjectId}
-                      className="group-table__row--clickable"
-                      onClick={() => startEdit(subject)}
-                    >
-                      <td>{subject.subjectName}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[subject.subjectId] && (
-                            <span className="version-pill">v{versions[subject.subjectId].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startEdit(subject);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th>Name</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((subject, index) => (
+                      <tr
+                        key={subject.subjectId}
+                        className="group-table__row--clickable"
+                        onClick={() => startEdit(subject)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{subject.subjectName}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[subject.subjectId] && (
+                              <span className="version-pill">v{versions[subject.subjectId].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startEdit(subject);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -167,23 +238,69 @@ export default function SubjectMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Subjects</h2>
-            <span className="group-search-results__count">{subjects.length} subjects</span>
+            <h2>{isFiltered ? 'Search results' : 'Subjects'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${subjects.length} subjects`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              {subjects.map((subject) => (
-                <tr key={subject.subjectId}>
-                  <td>{subject.subjectName}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter subjects"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">
+              {isFiltered ? 'No matching subjects found.' : 'No subjects defined yet.'}
+            </p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th>Name</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((subject, index) => (
+                    <tr key={subject.subjectId}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{subject.subjectName}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

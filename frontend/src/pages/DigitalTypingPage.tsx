@@ -14,6 +14,7 @@ import {
 } from '../api/manuscriptProcessing';
 import QuestionGroupsEditor from '../components/QuestionGroupsEditor';
 import QuestionsTable from '../components/QuestionsTable';
+import Pager from '../components/Pager';
 import './DigitalTypingPage.css';
 
 // 1s rather than 3s: on a short paper Gemini streams every page back within ~10–15 seconds, and a
@@ -33,6 +34,12 @@ export default function DigitalTypingPage() {
   const [startError, setStartError] = useState<string | null>(null);
   const [failed, setFailed] = useState<ManuscriptProcessingTransaction[]>([]);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState('all');
+  const [page, setPage] = useState(0); // 0-based
+  const [pageSize, setPageSize] = useState(25);
+  const [failedPage, setFailedPage] = useState(0); // 0-based
+  const [failedPageSize, setFailedPageSize] = useState(25);
 
   const [active, setActive] = useState<ManuscriptProcessingTransaction | null>(null);
   const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
@@ -46,6 +53,8 @@ export default function DigitalTypingPage() {
     getFailedManuscripts().then(setFailed).catch(() => setFailed([]));
     try {
       setQueue(await getPendingQueue());
+      setPage(0);
+      setFailedPage(0);
     } catch {
       setQueueError('Could not load the pending manuscript queue');
     } finally {
@@ -258,6 +267,57 @@ export default function DigitalTypingPage() {
     );
   }
 
+  const subjects = Array.from(new Set((queue ?? []).map((t) => t.subjectName).filter(Boolean))).sort();
+  const normalizedQuery = search.trim().toLowerCase();
+  const filteredQueue = (queue ?? []).filter((t) => {
+    if (subjectFilter !== 'all' && t.subjectName !== subjectFilter) return false;
+    if (!normalizedQuery) return true;
+    return [t.transactionId, t.code, t.subjectName, t.originalFileName, t.uploadedBy, String(t.priority)]
+      .some((v) => (v ?? '').toLowerCase().includes(normalizedQuery));
+  });
+
+  const totalElements = filteredQueue.length;
+  const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / pageSize);
+  const currentPage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedQueue = filteredQueue.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+
+  const pager = (
+    <Pager
+      page={currentPage}
+      pageSize={pageSize}
+      totalElements={totalElements}
+      totalPages={totalPages}
+      shown={pagedQueue.length}
+      disabled={queueLoading}
+      onPageChange={(p) => setPage(Math.min(Math.max(0, p), Math.max(0, totalPages - 1)))}
+      onPageSizeChange={(size) => {
+        setPageSize(size);
+        setPage(0);
+      }}
+    />
+  );
+
+  const failedTotalElements = failed.length;
+  const failedTotalPages = failedTotalElements === 0 ? 0 : Math.ceil(failedTotalElements / failedPageSize);
+  const currentFailedPage = failedTotalPages === 0 ? 0 : Math.min(failedPage, failedTotalPages - 1);
+  const pagedFailed = failed.slice(currentFailedPage * failedPageSize, currentFailedPage * failedPageSize + failedPageSize);
+
+  const failedPager = (
+    <Pager
+      page={currentFailedPage}
+      pageSize={failedPageSize}
+      totalElements={failedTotalElements}
+      totalPages={failedTotalPages}
+      shown={pagedFailed.length}
+      disabled={queueLoading}
+      onPageChange={(p) => setFailedPage(Math.min(Math.max(0, p), Math.max(0, failedTotalPages - 1)))}
+      onPageSizeChange={(size) => {
+        setFailedPageSize(size);
+        setFailedPage(0);
+      }}
+    />
+  );
+
   return (
     <div className="digital-typing-page">
       <div className="digital-typing-page__toolbar">
@@ -266,8 +326,19 @@ export default function DigitalTypingPage() {
           were received. Claim one to begin. A file must be previewed (Preview Manuscript) before it
           can be claimed.
         </p>
-        <button type="button" className="login-form__toggle-password" onClick={loadQueue} disabled={queueLoading}>
-          {queueLoading ? 'Refreshing…' : 'Refresh'}
+        <button
+          type="button"
+          className={`digital-typing-page__refresh-btn${queueLoading ? ' is-spinning' : ''}`}
+          onClick={loadQueue}
+          disabled={queueLoading}
+          title={queueLoading ? 'Refreshing…' : 'Refresh'}
+          aria-label="Refresh"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+            <polyline points="21 3 21 8 16 8" />
+          </svg>
+          <span>{queueLoading ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       </div>
 
@@ -279,76 +350,144 @@ export default function DigitalTypingPage() {
           {queue.length === 0 ? (
             <p className="group-search-results__empty">Nothing waiting in the queue right now.</p>
           ) : (
-            <table className="group-table digital-typing-page__table">
-              <thead>
-                <tr>
-                  <th>Priority</th>
-                  <th>Transaction ID</th>
-                  <th>Code</th>
-                  <th>Subject</th>
-                  <th>File</th>
-                  <th>Received by</th>
-                  <th>Received at</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {queue.map((t) => (
-                  <tr key={t.transactionId}>
-                    <td className="dashboard-page__mono">{t.priority}</td>
-                    <td className="dashboard-page__mono">{t.transactionId}</td>
-                    <td>{t.code}</td>
-                    <td>{t.subjectName}</td>
-                    <td>{t.originalFileName}</td>
-                    <td>{t.uploadedBy}</td>
-                    <td>{new Date(t.createdAt).toLocaleString()}</td>
-                    <td>
-                      {t.previewConfirmed ? (
-                        <button
-                          type="button"
-                          onClick={() => handleStart(t.transactionId)}
-                          disabled={startingId === t.transactionId}
-                        >
-                          {startingId === t.transactionId ? 'Starting…' : 'Start Processing'}
-                        </button>
-                      ) : (
-                        <Link
-                          to={`/preview-manuscript?tx=${encodeURIComponent(t.transactionId)}`}
-                          className="digital-typing-page__preview-link"
-                          title="Its pages haven't been checked yet — preview and save it first"
-                        >
-                          Preview first
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <>
+              <div className="digital-typing-page__filter-bar">
+                <div className="digital-typing-page__search-wrap">
+                  <svg className="digital-typing-page__search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"
+                    />
+                  </svg>
+                  <input
+                    type="search"
+                    className="digital-typing-page__search"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(0);
+                    }}
+                    placeholder="Search (ID, code, subject, file, user, priority)…"
+                  />
+                </div>
+                <select
+                  className="digital-typing-page__filter-select"
+                  value={subjectFilter}
+                  onChange={(e) => {
+                    setSubjectFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  aria-label="Filter by subject"
+                >
+                  <option value="all">All subjects</option>
+                  {subjects.map((subject) => (
+                    <option key={subject} value={subject}>
+                      {subject}
+                    </option>
+                  ))}
+                </select>
+                {(search || subjectFilter !== 'all') && (
+                  <button
+                    type="button"
+                    className="login-form__toggle-password digital-typing-page__clear-btn"
+                    onClick={() => {
+                      setSearch('');
+                      setSubjectFilter('all');
+                      setPage(0);
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              {filteredQueue.length === 0 ? (
+                <p className="group-search-results__empty">No manuscripts match the current filter.</p>
+              ) : (
+                <>
+                  {pager}
+                  <table className="group-table digital-typing-page__table">
+                    <thead>
+                      <tr>
+                        <th>S.N.</th>
+                        <th>Priority</th>
+                        <th>Transaction ID</th>
+                        <th>Code</th>
+                        <th>Subject</th>
+                        <th>File</th>
+                        <th>Received by</th>
+                        <th>Received at</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedQueue.map((t, index) => (
+                        <tr key={t.transactionId}>
+                          <td>{currentPage * pageSize + index + 1}</td>
+                          <td className="dashboard-page__mono">{t.priority}</td>
+                          <td className="dashboard-page__mono">{t.transactionId}</td>
+                          <td>{t.code}</td>
+                          <td>{t.subjectName}</td>
+                          <td>{t.originalFileName}</td>
+                          <td>{t.uploadedBy}</td>
+                          <td>{new Date(t.createdAt).toLocaleString()}</td>
+                          <td>
+                            {t.previewConfirmed ? (
+                              <button
+                                type="button"
+                                onClick={() => handleStart(t.transactionId)}
+                                disabled={startingId === t.transactionId}
+                              >
+                                {startingId === t.transactionId ? 'Starting…' : 'Start Processing'}
+                              </button>
+                            ) : (
+                              <Link
+                                to={`/preview-manuscript?tx=${encodeURIComponent(t.transactionId)}`}
+                                className="digital-typing-page__preview-link"
+                                title="Its pages haven't been checked yet — preview and save it first"
+                              >
+                                Preview first
+                              </Link>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {pager}
+                </>
+              )}
+            </>
           )}
         </div>
       )}
 
       {failed.length > 0 && (
-        <div className="digital-typing-page__list">
+        <div className="digital-typing-page__list digital-typing-page__list--failed">
           <h3 className="digital-typing-page__failed-title">Extraction failed ({failed.length})</h3>
           <p className="digital-typing-page__hint">
             Usually a temporary problem with the AI service. Retry runs the whole extraction again from the start.
           </p>
+          {failedPager}
           <table className="group-table digital-typing-page__table">
             <thead>
               <tr>
+                <th>S.N.</th>
                 <th>Transaction ID</th>
                 <th>Code</th>
                 <th>File</th>
                 <th>Started by</th>
                 <th>Reason</th>
-                <th />
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {failed.map((t) => (
+              {pagedFailed.map((t, index) => (
                 <tr key={t.transactionId}>
+                  <td>{currentFailedPage * failedPageSize + index + 1}</td>
                   <td className="dashboard-page__mono">{t.transactionId}</td>
                   <td>{t.code}</td>
                   <td>{t.originalFileName}</td>
@@ -363,6 +502,7 @@ export default function DigitalTypingPage() {
               ))}
             </tbody>
           </table>
+          {failedPager}
         </div>
       )}
     </div>

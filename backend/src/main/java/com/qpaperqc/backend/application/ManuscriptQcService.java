@@ -121,6 +121,18 @@ public class ManuscriptQcService {
                 ManuscriptProcessingService.STATUS_PROCESSED);
     }
 
+    public int countTotalErrorRules() {
+        return (int) errorRuleMasterRepository.count();
+    }
+
+    public Map<String, Integer> getRulesCheckedCountsByTransaction() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (ManuscriptQcRunRuleRepository.TransactionRuleCount row : runRuleRepository.countDistinctRulesPerTransaction()) {
+            counts.put(row.getTransactionId(), row.getRulesChecked() == null ? 0 : row.getRulesChecked().intValue());
+        }
+        return counts;
+    }
+
     /** Error QC screen's manuscript picker — Program/Subject/Code/Manuscript Name, only manuscripts
      * that actually have at least one QC run (nothing to review otherwise). */
     public List<ManuscriptProcessingTransaction> findEligibleForReview(UUID programId, UUID subjectId,

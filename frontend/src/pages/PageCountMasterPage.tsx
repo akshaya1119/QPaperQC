@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import {
   createPageCount,
@@ -10,9 +10,11 @@ import {
   expandPagePattern,
 } from '../api/pageCountMasters';
 import { SearchIcon } from '../components/icons';
+import Pager from '../components/Pager';
 import VersionHistoryModal from '../components/VersionHistoryModal';
 import { useEntityVersions } from '../hooks/useEntityVersions';
 import { relativeTime } from '../utils/relativeTime';
+import './GroupMasterPage.css';
 
 // Same closed set as Paper Config Master — widen both together if more paper types are added.
 const PAPER_TYPE_OPTIONS: { value: string; label: string }[] = [
@@ -48,6 +50,9 @@ export default function PageCountMasterPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
 
   const { versions, refresh: refreshVersions } = useEntityVersions('PageCount', canEdit);
 
@@ -133,6 +138,40 @@ export default function PageCountMasterPage() {
 
   const editingVersion = editingPageCount ? versions[editingPageCount.id] : undefined;
   const listRows = searchResults ?? pageCounts;
+
+  const filteredRows = useMemo(() => {
+    const query = filterText.trim().toLowerCase();
+    if (!query) return listRows;
+    return listRows.filter(
+      (p) =>
+        String(p.numberOfQuestions).includes(query) ||
+        paperTypeLabel(p.paperType).toLowerCase().includes(query) ||
+        String(p.expectedPages).includes(query) ||
+        String(p.questionsPerPage ?? '').includes(query) ||
+        compactPagePattern(p.pagePattern).toLowerCase().includes(query) ||
+        (p.templateFilePathOneRow ?? '').toLowerCase().includes(query) ||
+        (p.templateFilePathTwoRow ?? '').toLowerCase().includes(query),
+    );
+  }, [listRows, filterText]);
+
+  const totalPages = Math.ceil(filteredRows.length / pageSize);
+  const safePage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
+    [filteredRows, safePage, pageSize],
+  );
+
+  const handleFilterChange = (value: string) => {
+    setFilterText(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
+  const isFiltered = searchResults !== null || filterText.trim() !== '';
 
   return (
     <div className="group-master-page">
@@ -272,66 +311,102 @@ export default function PageCountMasterPage() {
 
           <div className="group-search-results">
             <div className="group-search-results__header">
-              <h2>{searchResults !== null ? 'Search results' : 'Page Counts'}</h2>
+              <h2>{isFiltered ? 'Search results' : 'Page Counts'}</h2>
               <span className="group-search-results__count">
-                {searchResults !== null
-                  ? `${searchResults.length} match${searchResults.length === 1 ? '' : 'es'}`
+                {isFiltered
+                  ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
                   : `${pageCounts.length} page count${pageCounts.length === 1 ? '' : 's'} · never deleted, only versioned`}
               </span>
             </div>
-            {listRows.length === 0 ? (
+            <div className="group-search-results__toolbar">
+              <div className="group-search-results__filter-wrap">
+                <SearchIcon className="group-search-results__filter-icon" />
+                <input
+                  type="search"
+                  className="group-search-results__filter"
+                  placeholder="Search…"
+                  value={filterText}
+                  onChange={(e) => handleFilterChange(e.target.value)}
+                  aria-label="Filter page counts"
+                />
+              </div>
+              {filterText && (
+                <button
+                  type="button"
+                  className="login-form__toggle-password"
+                  onClick={() => handleFilterChange('')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {filteredRows.length === 0 ? (
               <p className="group-search-results__empty">No matching page counts found.</p>
             ) : (
-              <table className="group-table">
-                <thead>
-                  <tr>
-                    <th># Questions</th>
-                    <th>Paper Type</th>
-                    <th>Expected Pages</th>
-                    <th>Questions/Page</th>
-                    <th>Questions on each page</th>
-                    <th>Template (One Row)</th>
-                    <th>Template (Two Row)</th>
-                    {canEdit && <th>Version</th>}
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {listRows.map((pageCount) => (
-                    <tr
-                      key={pageCount.id}
-                      className="group-table__row--clickable"
-                      onClick={() => selectSearchResult(pageCount)}
-                    >
-                      <td>{pageCount.numberOfQuestions}</td>
-                      <td>{paperTypeLabel(pageCount.paperType)}</td>
-                      <td>{pageCount.expectedPages}</td>
-                      <td>{pageCount.questionsPerPage ?? '—'}</td>
-                      <td>{compactPagePattern(pageCount.pagePattern) || '—'}</td>
-                      <td>{pageCount.templateFilePathOneRow || '—'}</td>
-                      <td>{pageCount.templateFilePathTwoRow || '—'}</td>
-                      {canEdit && (
-                        <td>
-                          {versions[pageCount.id] && (
-                            <span className="version-pill">v{versions[pageCount.id].version}</span>
-                          )}
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            selectSearchResult(pageCount);
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </td>
+              <>
+                <table className="group-table group-table--centered">
+                  <thead>
+                    <tr>
+                      <th>SN.</th>
+                      <th># Questions</th>
+                      <th>Paper Type</th>
+                      <th>Expected Pages</th>
+                      <th>Questions/Page</th>
+                      <th>Questions on each page</th>
+                      <th>Template (One Row)</th>
+                      <th>Template (Two Row)</th>
+                      {canEdit && <th>Version</th>}
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedRows.map((pageCount, index) => (
+                      <tr
+                        key={pageCount.id}
+                        className="group-table__row--clickable"
+                        onClick={() => selectSearchResult(pageCount)}
+                      >
+                        <td>{safePage * pageSize + index + 1}</td>
+                        <td>{pageCount.numberOfQuestions}</td>
+                        <td>{paperTypeLabel(pageCount.paperType)}</td>
+                        <td>{pageCount.expectedPages}</td>
+                        <td>{pageCount.questionsPerPage ?? '—'}</td>
+                        <td>{compactPagePattern(pageCount.pagePattern) || '—'}</td>
+                        <td>{pageCount.templateFilePathOneRow || '—'}</td>
+                        <td>{pageCount.templateFilePathTwoRow || '—'}</td>
+                        {canEdit && (
+                          <td>
+                            {versions[pageCount.id] && (
+                              <span className="version-pill">v{versions[pageCount.id].version}</span>
+                            )}
+                          </td>
+                        )}
+                        <td>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectSearchResult(pageCount);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <Pager
+                  page={safePage}
+                  pageSize={pageSize}
+                  pageSizes={[10, 25, 50, 100]}
+                  totalElements={filteredRows.length}
+                  totalPages={totalPages}
+                  shown={pagedRows.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={handlePageSizeChange}
+                />
+              </>
             )}
           </div>
         </div>
@@ -340,35 +415,79 @@ export default function PageCountMasterPage() {
       {!canEdit && (
         <div className="group-search-results">
           <div className="group-search-results__header">
-            <h2>Page Counts</h2>
-            <span className="group-search-results__count">{pageCounts.length} page counts</span>
+            <h2>{isFiltered ? 'Search results' : 'Page Counts'}</h2>
+            <span className="group-search-results__count">
+              {isFiltered
+                ? `${filteredRows.length} match${filteredRows.length === 1 ? '' : 'es'}`
+                : `${pageCounts.length} page counts`}
+            </span>
           </div>
-          <table className="group-table">
-            <thead>
-              <tr>
-                <th># Questions</th>
-                <th>Paper Type</th>
-                <th>Expected Pages</th>
-                <th>Questions/Page</th>
-                <th>Questions on each page</th>
-                <th>Template (One Row)</th>
-                <th>Template (Two Row)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageCounts.map((pageCount) => (
-                <tr key={pageCount.id}>
-                  <td>{pageCount.numberOfQuestions}</td>
-                  <td>{paperTypeLabel(pageCount.paperType)}</td>
-                  <td>{pageCount.expectedPages}</td>
-                  <td>{pageCount.questionsPerPage ?? '—'}</td>
-                  <td>{compactPagePattern(pageCount.pagePattern) || '—'}</td>
-                  <td>{pageCount.templateFilePathOneRow || '—'}</td>
-                  <td>{pageCount.templateFilePathTwoRow || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="group-search-results__toolbar">
+            <div className="group-search-results__filter-wrap">
+              <SearchIcon className="group-search-results__filter-icon" />
+              <input
+                type="search"
+                className="group-search-results__filter"
+                placeholder="Search…"
+                value={filterText}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter page counts"
+              />
+            </div>
+            {filterText && (
+              <button
+                type="button"
+                className="login-form__toggle-password"
+                onClick={() => handleFilterChange('')}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {filteredRows.length === 0 ? (
+            <p className="group-search-results__empty">No matching page counts found.</p>
+          ) : (
+            <>
+              <table className="group-table group-table--centered">
+                <thead>
+                  <tr>
+                    <th>SN.</th>
+                    <th># Questions</th>
+                    <th>Paper Type</th>
+                    <th>Expected Pages</th>
+                    <th>Questions/Page</th>
+                    <th>Questions on each page</th>
+                    <th>Template (One Row)</th>
+                    <th>Template (Two Row)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedRows.map((pageCount, index) => (
+                    <tr key={pageCount.id}>
+                      <td>{safePage * pageSize + index + 1}</td>
+                      <td>{pageCount.numberOfQuestions}</td>
+                      <td>{paperTypeLabel(pageCount.paperType)}</td>
+                      <td>{pageCount.expectedPages}</td>
+                      <td>{pageCount.questionsPerPage ?? '—'}</td>
+                      <td>{compactPagePattern(pageCount.pagePattern) || '—'}</td>
+                      <td>{pageCount.templateFilePathOneRow || '—'}</td>
+                      <td>{pageCount.templateFilePathTwoRow || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                page={safePage}
+                pageSize={pageSize}
+                pageSizes={[10, 25, 50, 100]}
+                totalElements={filteredRows.length}
+                totalPages={totalPages}
+                shown={pagedRows.length}
+                onPageChange={setPage}
+                onPageSizeChange={handlePageSizeChange}
+              />
+            </>
+          )}
         </div>
       )}
 

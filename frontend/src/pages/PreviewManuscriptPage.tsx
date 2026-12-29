@@ -13,6 +13,7 @@ import {
   type ManuscriptProcessingTransaction,
   type OrientationSuggestions,
 } from '../api/manuscriptProcessing';
+import Pager from '../components/Pager';
 import './PreviewManuscriptPage.css';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
@@ -41,12 +42,17 @@ export default function PreviewManuscriptPage() {
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'saved'>('all');
+  const [page, setPage] = useState(0); // 0-based
+  const [pageSize, setPageSize] = useState(25);
 
   const loadQueue = async () => {
     setQueueError(null);
     setQueueLoading(true);
     try {
       setQueue(await getPreviewQueue());
+      setPage(0);
     } catch {
       setQueueError('Could not load the manuscripts waiting for preview');
     } finally {
@@ -73,6 +79,35 @@ export default function PreviewManuscriptPage() {
   }
 
   const waiting = queue?.filter((t) => !t.previewConfirmed).length ?? 0;
+  const normalizedQuery = search.trim().toLowerCase();
+  const filteredQueue = (queue ?? []).filter((t) => {
+    if (statusFilter === 'pending' && t.previewConfirmed) return false;
+    if (statusFilter === 'saved' && !t.previewConfirmed) return false;
+    if (!normalizedQuery) return true;
+    return [t.transactionId, t.code, t.subjectName, t.originalFileName, t.uploadedBy, t.previewConfirmedBy]
+      .some((v) => (v ?? '').toLowerCase().includes(normalizedQuery));
+  });
+
+  const totalElements = filteredQueue.length;
+  const totalPages = totalElements === 0 ? 0 : Math.ceil(totalElements / pageSize);
+  const currentPage = totalPages === 0 ? 0 : Math.min(page, totalPages - 1);
+  const pagedQueue = filteredQueue.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+
+  const pager = (
+    <Pager
+      page={currentPage}
+      pageSize={pageSize}
+      totalElements={totalElements}
+      totalPages={totalPages}
+      shown={pagedQueue.length}
+      disabled={queueLoading}
+      onPageChange={(p) => setPage(Math.min(Math.max(0, p), Math.max(0, totalPages - 1)))}
+      onPageSizeChange={(size) => {
+        setPageSize(size);
+        setPage(0);
+      }}
+    />
+  );
 
   return (
     <div className="preview-page">
@@ -81,8 +116,19 @@ export default function PreviewManuscriptPage() {
           Manuscripts waiting for Digital Typing. Open one, check that every page is upright, turn any that
           are not, and save — Digital Typing takes a manuscript only after its preview is saved.
         </p>
-        <button type="button" className="login-form__toggle-password" onClick={loadQueue} disabled={queueLoading}>
-          {queueLoading ? 'Refreshing…' : 'Refresh'}
+        <button
+          type="button"
+          className={`preview-page__refresh-btn${queueLoading ? ' is-spinning' : ''}`}
+          onClick={loadQueue}
+          disabled={queueLoading}
+          title={queueLoading ? 'Refreshing…' : 'Refresh'}
+          aria-label="Refresh"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+            <polyline points="21 3 21 8 16 8" />
+          </svg>
+          <span>{queueLoading ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       </div>
 
@@ -98,9 +144,65 @@ export default function PreviewManuscriptPage() {
               <p className="preview-page__count">
                 {waiting === 0 ? 'All previewed.' : `${waiting} of ${queue.length} still to preview.`}
               </p>
+              <div className="preview-page__filter-bar">
+                <div className="preview-page__search-wrap">
+                  <svg className="preview-page__search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"
+                    />
+                  </svg>
+                  <input
+                    type="search"
+                    className="preview-page__search"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(0);
+                    }}
+                    placeholder="Search (ID, code, subject, file, user)…"
+                  />
+                </div>
+                <select
+                  className="preview-page__status-filter"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value as 'all' | 'pending' | 'saved');
+                    setPage(0);
+                  }}
+                  aria-label="Filter by preview status"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="pending">Not previewed</option>
+                  <option value="saved">Saved</option>
+                </select>
+                {(search || statusFilter !== 'all') && (
+                  <button
+                    type="button"
+                    className="login-form__toggle-password preview-page__clear-btn"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('all');
+                      setPage(0);
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              {filteredQueue.length === 0 ? (
+                <p className="group-search-results__empty">No manuscripts match the current filter.</p>
+              ) : (
+                <>
+                  {pager}
               <table className="group-table preview-page__table">
                 <thead>
                   <tr>
+                    <th>S.N.</th>
                     <th>Transaction ID</th>
                     <th>Code</th>
                     <th>Subject</th>
@@ -108,12 +210,13 @@ export default function PreviewManuscriptPage() {
                     <th>Received by</th>
                     <th>Received at</th>
                     <th>Preview</th>
-                    <th />
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {queue.map((t) => (
+                  {pagedQueue.map((t, index) => (
                     <tr key={t.transactionId}>
+                      <td>{currentPage * pageSize + index + 1}</td>
                       <td className="dashboard-page__mono">{t.transactionId}</td>
                       <td>{t.code}</td>
                       <td>{t.subjectName}</td>
@@ -130,14 +233,26 @@ export default function PreviewManuscriptPage() {
                         )}
                       </td>
                       <td>
-                        <button type="button" onClick={() => open(t.transactionId)}>
-                          {t.previewConfirmed ? 'Preview again' : 'Preview'}
+                        <button
+                          type="button"
+                          className="preview-page__action-icon-btn"
+                          title={t.previewConfirmed ? 'Preview again' : 'Preview'}
+                          aria-label={t.previewConfirmed ? 'Preview again' : 'Preview'}
+                          onClick={() => open(t.transactionId)}
+                        >
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
                         </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {pager}
+                </>
+              )}
             </>
           )}
         </div>
